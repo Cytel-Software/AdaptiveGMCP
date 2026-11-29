@@ -1,6 +1,7 @@
 test_that("renamed exported APIs follow the R naming conventions", {
   exported_names <- getNamespaceExports("AdaptGMCP")
   expected_names <- c(
+    "CalculatePECorrelationMatrix",
     "AnalyzeLookCER",
     "AnalyzeLookPC",
     "AnalyzeLookPEPC",

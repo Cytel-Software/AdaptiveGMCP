@@ -4,211 +4,6 @@
 #
 # --------------------------------------------------------------------------------------------------
 
-ValidatePESampleSizes <- function(fullpop_sample_sizes, subpop_sample_sizes)
-{
-  if( !is.numeric( fullpop_sample_sizes ) || !is.numeric( subpop_sample_sizes ) )
-  {
-    stop( "fullpop_sample_sizes and subpop_sample_sizes must be numeric vectors." )
-  }
-
-  if( length( fullpop_sample_sizes ) != length( subpop_sample_sizes ) )
-  {
-    stop( "fullpop_sample_sizes and subpop_sample_sizes must have the same length." )
-  }
-
-  if( length( fullpop_sample_sizes ) < 2 )
-  {
-    stop( "Sample size vectors must include a control arm and at least one treatment arm." )
-  }
-
-  vArgs <- c( fullpop_sample_sizes, subpop_sample_sizes )
-
-  if( anyNA( vArgs ) || !all( is.finite( vArgs ) ) )
-  {
-    stop( "Sample sizes must be finite, non-missing numeric values." )
-  }
-
-  if( any( vArgs <= 0 ) )
-  {
-    stop( "Sample sizes must be strictly positive." )
-  }
-
-  if( any( subpop_sample_sizes > fullpop_sample_sizes ) )
-  {
-    stop( "Subgroup sample sizes must not exceed full-population sample sizes." )
-  }
-
-  return( invisible( TRUE ) )
-}
-
-ComputePETreatmentCorrelation <- function(sample_sizes, treatment_index_1, treatment_index_2)
-{
-  control_size <- sample_sizes[ 1 ]
-  treatment_size_1 <- sample_sizes[ 1 + treatment_index_1 ]
-  treatment_size_2 <- sample_sizes[ 1 + treatment_index_2 ]
-
-  dCorr <- 1 / control_size / sqrt(
-    ( 1 / control_size + 1 / treatment_size_1 ) *
-      ( 1 / control_size + 1 / treatment_size_2 )
-  )
-
-  if( !is.finite( dCorr ) || dCorr <= 0 || dCorr > 1 )
-  {
-    stop( "Derived treatment correlation is outside the valid range (0, 1]." )
-  }
-
-  return( dCorr )
-}
-
-ComputePENestedPopulationCorrelation <- function(fullpop_sample_sizes, subpop_sample_sizes, treatment_index)
-{
-  dRho <- sqrt(
-    ( 1 / fullpop_sample_sizes[ 1 + treatment_index ] + 1 / fullpop_sample_sizes[ 1 ] ) /
-      ( 1 / subpop_sample_sizes[ 1 + treatment_index ] + 1 / subpop_sample_sizes[ 1 ] )
-  )
-
-  if( !is.finite( dRho ) || dRho <= 0 || dRho > 1 )
-  {
-    stop( "Derived population correlation is outside the valid range (0, 1]." )
-  }
-
-  return( dRho )
-}
-
-BuildPECorrelationMatrix <- function(
-    fullpop_sample_sizes,
-    subpop_sample_sizes,
-    n_hypotheses,
-    hypothesis_names = NULL)
-{
-  ValidatePESampleSizes(
-    fullpop_sample_sizes = fullpop_sample_sizes,
-    subpop_sample_sizes = subpop_sample_sizes
-  )
-
-  n_treatments <- length( fullpop_sample_sizes ) - 1L
-  if( n_treatments < 1L )
-  {
-    stop( "Sample size vectors must contain at least one treatment arm." )
-  }
-
-  if( length( n_hypotheses ) != 1 || !is.numeric( n_hypotheses ) ||
-      is.na( n_hypotheses ) || n_hypotheses <= 0 || n_hypotheses != as.integer( n_hypotheses ) )
-  {
-    stop( "n_hypotheses must be a single positive integer value." )
-  }
-
-  n_hypotheses <- as.integer( n_hypotheses )
-
-  n_populations <- 2L
-
-  if( n_hypotheses %% n_populations != 0 )
-  {
-    stop( "The number of hypotheses must be divisible by 2 populations." )
-  }
-
-  if( ( n_hypotheses / n_populations ) %% n_treatments != 0 )
-  {
-    stop(
-      "n_hypotheses divided by 2 must be an integer multiple of the number of treatment arms."
-    )
-  }
-
-  n_endpoints <- ( n_hypotheses / n_populations ) / n_treatments
-  if( n_endpoints < 1 )
-  {
-    stop( "At least one endpoint is required to build the PE correlation matrix." )
-  }
-
-  dCorrelation <- matrix( NA_real_, nrow = n_hypotheses, ncol = n_hypotheses )
-  diag( dCorrelation ) <- 1
-
-  dPopulationBlockSize <- n_endpoints * n_treatments
-
-  GetHypothesisIndex <- function(population_index, endpoint_index, arm_index)
-  {
-    ( population_index - 1L ) * dPopulationBlockSize +
-      ( endpoint_index - 1L ) * n_treatments +
-      arm_index
-  }
-
-  for( iEndpoint in seq_len( n_endpoints ) )
-  {
-    for( iArm in seq_len( n_treatments ) )
-    {
-      for( jArm in seq_len( n_treatments ) )
-      {
-        if( iArm == jArm )
-        {
-          next
-        }
-
-        dFullIdx1 <- GetHypothesisIndex( 1L, iEndpoint, iArm )
-        dFullIdx2 <- GetHypothesisIndex( 1L, iEndpoint, jArm )
-        dSubIdx1 <- GetHypothesisIndex( 2L, iEndpoint, iArm )
-        dSubIdx2 <- GetHypothesisIndex( 2L, iEndpoint, jArm )
-
-        dFullCorr <- ComputePETreatmentCorrelation(
-          sample_sizes = fullpop_sample_sizes,
-          treatment_index_1 = iArm,
-          treatment_index_2 = jArm
-        )
-        dSubCorr <- ComputePETreatmentCorrelation(
-          sample_sizes = subpop_sample_sizes,
-          treatment_index_1 = iArm,
-          treatment_index_2 = jArm
-        )
-
-        dCorrelation[ dFullIdx1, dFullIdx2 ] <- dFullCorr
-        dCorrelation[ dFullIdx2, dFullIdx1 ] <- dFullCorr
-        dCorrelation[ dSubIdx1, dSubIdx2 ] <- dSubCorr
-        dCorrelation[ dSubIdx2, dSubIdx1 ] <- dSubCorr
-
-        dCrossCorr <- sqrt(
-          ComputePENestedPopulationCorrelation(
-            fullpop_sample_sizes = fullpop_sample_sizes,
-            subpop_sample_sizes = subpop_sample_sizes,
-            treatment_index = iArm
-          ) *
-            ComputePENestedPopulationCorrelation(
-              fullpop_sample_sizes = fullpop_sample_sizes,
-              subpop_sample_sizes = subpop_sample_sizes,
-              treatment_index = jArm
-            )
-        ) * sqrt( dFullCorr * dSubCorr )
-
-        dCorrelation[ dFullIdx1, dSubIdx2 ] <- dCrossCorr
-        dCorrelation[ dSubIdx2, dFullIdx1 ] <- dCrossCorr
-      }
-
-      dFullNested <- ComputePENestedPopulationCorrelation(
-        fullpop_sample_sizes = fullpop_sample_sizes,
-        subpop_sample_sizes = subpop_sample_sizes,
-        treatment_index = iArm
-      )
-
-      dFullIdx <- GetHypothesisIndex( 1L, iEndpoint, iArm )
-      dSubIdx <- GetHypothesisIndex( 2L, iEndpoint, iArm )
-
-      dCorrelation[ dFullIdx, dSubIdx ] <- dFullNested
-      dCorrelation[ dSubIdx, dFullIdx ] <- dFullNested
-    }
-  }
-
-  if( !is.null( hypothesis_names ) )
-  {
-    if( length( hypothesis_names ) != n_hypotheses )
-    {
-      stop( "Length of hypothesis_names must equal n_hypotheses." )
-    }
-
-    rownames( dCorrelation ) <- hypothesis_names
-    colnames( dCorrelation ) <- hypothesis_names
-  }
-
-  return( dCorrelation )
-}
-
 #' Setup analysis object for population enrichment (P-value combination method)
 #'
 #' Creates a non-interactive population-enrichment analysis state object.
@@ -218,7 +13,8 @@ BuildPECorrelationMatrix <- function(
 #' PE wrapper contract:
 #' - [SetupAnalysisPEPC()] does not compute or store a correlation matrix.
 #' - [AnalyzeLookPEPC()] requires look-specific population sample sizes and
-#'   computes the correlation matrix for that look.
+#'   computes the correlation matrix for that look using
+#'   \code{\link{CalculatePECorrelationMatrix}()}.
 #' - \code{vInfoFracts} defines the planned analysis schedule and
 #'   boundaries; it is distinct from the cumulative sample sizes supplied to
 #'   [AnalyzeLookPEPC()] at each formal look.
@@ -315,8 +111,11 @@ SetupAnalysisPEPC <- function(
 #'
 #' Advances an existing state from [SetupAnalysisPEPC()] by exactly one look.
 #' The current-look population correlation matrix is derived from the
-#' supplied full- and sub-population sample sizes and then passed to
-#' [AnalyzeLookPC()].
+#' supplied full- and sub-population sample sizes by
+#' \code{\link{CalculatePECorrelationMatrix}()} and then passed to
+#' \code{\link{AnalyzeLookPC}()}.
+#' Its count-based, common-variance assumptions and hypothesis ordering apply
+#' here as well; cross-endpoint correlations are treated as unknown.
 #' PE analysis currently supports a maximum of two analyzed looks per design state.
 #' The caller is responsible for performing each formal analysis at its
 #' scheduled information fraction.
@@ -377,8 +176,8 @@ AnalyzeLookPEPC <- function(
   }
 
   ValidatePESampleSizes(
-    fullpop_sample_sizes = vFullPopulationSampleSizes,
-    subpop_sample_sizes = vSubpopulationSampleSizes
+    vFullPopulationSampleSizes = vFullPopulationSampleSizes,
+    vSubpopulationSampleSizes = vSubpopulationSampleSizes
   )
 
   if( cState$completed_looks > 0L )
@@ -401,11 +200,23 @@ AnalyzeLookPEPC <- function(
   }
 
   nInitial <- length( cState$mcpObj$IntialHypothesis )
-  dFullCorrelation <- BuildPECorrelationMatrix(
-    fullpop_sample_sizes = vFullPopulationSampleSizes,
-    subpop_sample_sizes = vSubpopulationSampleSizes,
-    n_hypotheses = nInitial,
-    hypothesis_names = cState$mcpObj$IntialHypothesis
+  nTreatments <- length( vFullPopulationSampleSizes ) - 1L
+  if( nInitial %% 2L != 0L )
+  {
+    stop( "The number of hypotheses must be divisible by 2 populations." )
+  }
+
+  if( ( nInitial / 2L ) %% nTreatments != 0L )
+  {
+    stop(
+      "The number of hypotheses divided by 2 must be an integer multiple of the number of treatment arms."
+    )
+  }
+
+  dFullCorrelation <- CalculatePECorrelationMatrix(
+    vFullPopulationSampleSizes = vFullPopulationSampleSizes,
+    vSubpopulationSampleSizes = vSubpopulationSampleSizes,
+    nEndpoints = nInitial / ( 2L * nTreatments )
   )
 
   # Use the post-selection active set when selection is specified at look > 1,

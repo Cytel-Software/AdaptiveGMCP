@@ -357,6 +357,18 @@ print(look1_out$mcpObj$Correlation)
 print(look1_out)
 #########################################################
 
+# STANDALONE POPULATION-ENRICHMENT CORRELATION ##################
+#
+# The calculator needs only control-first full/subgroup sample counts and the
+# endpoint count. It assumes nested populations and common-variance
+# treatment-versus-control mean differences. Cross-endpoint pairs remain NA.
+mPECorrelation <- CalculatePECorrelationMatrix(
+  vFullPopulationSampleSizes = c( 120, 80, 70 ),
+  vSubpopulationSampleSizes = c( 90, 55, 45 ),
+  nEndpoints = 2
+)
+print( mPECorrelation )
+
 # FINAL NON-INTERACTIVE PE-PC WORKFLOW ##################
 #
 # PE-PC is the population-enrichment specialization of the generic PC
@@ -366,7 +378,9 @@ print(look1_out)
 # planned_info_frac defines the planned look schedule and boundaries. The
 # cumulative sample-size vectors supplied to each AnalyzeLookPEPC() call
 # define that look's population correlation matrix and may differ from the
-# nominal information fractions.
+# nominal information fractions. The wrapper delegates matrix computation to
+# CalculatePECorrelationMatrix(); it does not derive stage-2 sample increments.
+# Counts for cumulative and stage-specific statistics are not interchangeable.
 
 wi <- c( 0.35, 0.35, 0, 0, 0.15, 0.15, 0, 0 )
 names( wi ) <- paste0( "H", seq_along( wi ) )

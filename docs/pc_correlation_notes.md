@@ -92,3 +92,44 @@ By contrast, these inputs do not directly control:
 For `"Dunnett"` and `"Partly-Parametric"`, supply `mCorrelation` at look 1.
 
 At later looks, supply `mCorrelation` only when the dependence structure needs to change; otherwise omit it to keep using the current stored matrix.
+
+## Exported Population-Enrichment Calculator
+
+`CalculatePECorrelationMatrix(vFullPopulationSampleSizes,
+vSubpopulationSampleSizes, nEndpoints)` calculates the matrix independently
+of a graph or analysis state. Its sample-size vectors are control-first and
+must have equal lengths, at least one treatment, finite positive values, and
+subgroup counts no greater than full-population counts. `nEndpoints` is a
+positive integer; arm counts are shared across endpoints.
+
+The assumptions are independent arms, one subgroup nested within the full
+population in each arm, and treatment-versus-control mean differences with a
+common variance across arms and populations within each endpoint. Sample counts
+alone do not determine correlations for arbitrary unequal-variance statistics.
+
+For `V_Pi = 1 / n_P0 + 1 / n_Pi`, where arm 0 is the control:
+
+- Different treatments in population P have correlation
+  `(1 / n_P0) / sqrt(V_Pi * V_Pj)`.
+- Full-population treatment i and subgroup treatment j, for different
+  treatments, have correlation `(1 / n_F0) / sqrt(V_Fi * V_Sj)`. These pairs
+  share only the control observations; reversing the treatment roles can give
+  a different value when subgroup proportions vary between arms.
+- The same treatment across populations has correlation `sqrt(V_Fi / V_Si)`.
+
+The output is named `H1`, `H2`, and so on, with all full-population hypotheses
+followed by all subgroup hypotheses. Within each population, endpoints are
+ordered first and treatments second. Each known endpoint block is positive
+semidefinite; singular blocks are allowed. Cross-endpoint correlations remain
+unknown (`NA`) and are handled by the existing partly-parametric machinery.
+
+`AnalyzeLookPEPC()` uses this exported calculator and selects the appropriate
+active-hypothesis submatrix before passing it to `AnalyzeLookPC()`. For direct
+use with `AnalyzeLookPC()`, similarly subset the calculator's full matrix to
+the hypotheses active after any selection.
+
+The calculator uses exactly the counts supplied and has no look history.
+Counts must describe the data underlying the statistics. PE-PC retains its
+existing cumulative-count input contract; it does not derive look-2 increments.
+The stage-specific sample-handling concern remains separate from the
+cross-population formula correction.

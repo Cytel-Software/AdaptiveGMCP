@@ -116,11 +116,10 @@ testthat::test_that( "AnalyzeLookPEPC derives a generic look-level correlation m
     bPlotGraphs = FALSE
   )
 
-  expectedCorrelation <- AdaptGMCP:::BuildPECorrelationMatrix(
-    fullpop_sample_sizes = fullpopSampleSizes,
-    subpop_sample_sizes = subpopSampleSizes,
-    n_hypotheses = length( peState$mcpObj$IntialHypothesis ),
-    hypothesis_names = peState$mcpObj$IntialHypothesis
+  expectedCorrelation <- CalculatePECorrelationMatrix(
+    vFullPopulationSampleSizes = fullpopSampleSizes,
+    vSubpopulationSampleSizes = subpopSampleSizes,
+    nEndpoints = 2
   )
 
   testthat::expect_true( is.na( expectedCorrelation[ "H1", "H3" ] ) )
@@ -380,4 +379,107 @@ testthat::test_that( "AnalyzeLookPEPC retains sample-size history and correlatio
 
   testthat::expect_equal( peState$pe_sample_history[[ 1 ]]$fullpop, fullpopSampleSizes )
   testthat::expect_equal( peState$pe_sample_history[[ 1 ]]$subpop, subpopSampleSizes )
+} )
+
+testthat::test_that( "AnalyzeLookPEPC shares the exported calculator after selection", {
+  vWeights <- rep( 0.25, 4 )
+  mGraph <- matrix( 1 / 3, nrow = 4, ncol = 4 )
+  diag( mGraph ) <- 0
+  vFullLook1 <- c( 100, 100, 100 )
+  vSubLook1 <- c( 70, 60, 40 )
+  vFullLook2 <- c( 200, 180, 160 )
+  vSubLook2 <- c( 130, 100, 95 )
+  vSelected <- c( "H2", "H4" )
+  vRawLook1 <- c( H1 = 0.4, H2 = 0.4, H3 = 0.4, H4 = 0.4 )
+  vRawLook2 <- c( H2 = 0.3, H4 = 0.4 )
+
+  cPEState <- SetupAnalysisPEPC( vWeights, mGraph, bPlotGraphs = FALSE )
+  cPCState <- SetupAnalysisPC( vWeights, mGraph, bPlotGraphs = FALSE )
+  mBoundaries <- cPEState$mcpObj$bdryTab
+  mInvNormWeights <- cPEState$mcpObj$InvNormWeights
+  mCombinationWeights <- cPEState$mcpObj$W_Norm
+
+  cPEState <- AnalyzeLookPEPC(
+    cPEState, vRawLook1, vFullLook1, vSubLook1, bPlotGraphs = FALSE
+  )
+  cPCState <- AnalyzeLookPC(
+    cPCState, vRawLook1,
+    mCorrelation = CalculatePECorrelationMatrix( vFullLook1, vSubLook1, 1 ),
+    bPlotGraphs = FALSE
+  )
+
+  mLook2Correlation <- CalculatePECorrelationMatrix( vFullLook2, vSubLook2, 1 )
+  mSelectedCorrelation <- mLook2Correlation[ vSelected, vSelected, drop = FALSE ]
+  cPEState <- AnalyzeLookPEPC(
+    cPEState, vRawLook2, vFullLook2, vSubLook2,
+    vSelectHypo = vSelected, bPlotGraphs = FALSE
+  )
+  cPCState <- AnalyzeLookPC(
+    cPCState, vRawLook2, mCorrelation = mSelectedCorrelation,
+    vSelectHypo = vSelected, bPlotGraphs = FALSE
+  )
+
+  testthat::expect_equal( cPEState$look_history[[ 2 ]]$inputs$Correlation, mSelectedCorrelation )
+  testthat::expect_equal(
+    cPEState$mcpObj$Correlation[ vSelected, vSelected, drop = FALSE ],
+    mSelectedCorrelation
+  )
+  testthat::expect_equal( cPEState$mcpObj$AdjPValues, cPCState$mcpObj$AdjPValues )
+  testthat::expect_equal( cPEState$mcpObj$rej_flag_Curr, cPCState$mcpObj$rej_flag_Curr )
+  testthat::expect_identical( cPEState$mcpObj$bdryTab, mBoundaries )
+  testthat::expect_identical( cPEState$mcpObj$InvNormWeights, mInvNormWeights )
+  testthat::expect_identical( cPEState$mcpObj$W_Norm, mCombinationWeights )
+  testthat::expect_equal(
+    cPEState$pe_sample_history[[ 2 ]],
+    list( fullpop = vFullLook2, subpop = vSubLook2 )
+  )
+} )
+
+testthat::test_that( "AnalyzeLookPEPC retains the cumulative-count contract at look 2", {
+  cState <- SetupAnalysisPEPC(
+    vWeights = c( 0.5, 0.5 ),
+    mGMatrix = matrix( c( 0, 1, 1, 0 ), nrow = 2 ),
+    bPlotGraphs = FALSE
+  )
+  vRawPVals <- c( H1 = 0.5, H2 = 0.5 )
+
+  cState <- AnalyzeLookPEPC(
+    cState, vRawPVals, c( 100, 100 ), c( 50, 50 ), bPlotGraphs = FALSE
+  )
+  cState <- AnalyzeLookPEPC(
+    cState, vRawPVals, c( 200, 200 ), c( 150, 150 ), bPlotGraphs = FALSE
+  )
+
+  testthat::expect_equal( cState$mcpObj$Correlation[ "H1", "H2" ], sqrt( 0.75 ) )
+  testthat::expect_equal( cState$pe_sample_history[[ 2 ]]$fullpop, c( 200, 200 ) )
+  testthat::expect_equal( cState$pe_sample_history[[ 2 ]]$subpop, c( 150, 150 ) )
+} )
+
+testthat::test_that( "AnalyzeLookPEPC validates graph dimensions before calculating correlations", {
+  for( nHypotheses in c( 3, 4 ) )
+  {
+    cState <- SetupAnalysisPEPC(
+      vWeights = rep( 1 / nHypotheses, nHypotheses ),
+      mGMatrix = matrix( 0, nrow = nHypotheses, ncol = nHypotheses ),
+      bPlotGraphs = FALSE
+    )
+    vRawPVals <- setNames( rep( 0.4, nHypotheses ), paste0( "H", seq_len( nHypotheses ) ) )
+
+    if( nHypotheses == 3 )
+    {
+      testthat::expect_error(
+        AnalyzeLookPEPC( cState, vRawPVals, c( 100, 100 ), c( 50, 50 ), bPlotGraphs = FALSE ),
+        regexp = "divisible by 2 populations"
+      )
+    } else
+    {
+      testthat::expect_error(
+        AnalyzeLookPEPC(
+          cState, vRawPVals, c( 100, 100, 100, 100 ), c( 50, 50, 50, 50 ),
+          bPlotGraphs = FALSE
+        ),
+        regexp = "integer multiple of the number of treatment arms"
+      )
+    }
+  }
 } )
