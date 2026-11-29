@@ -117,12 +117,12 @@
       stop( "CER spending-function parameters must be finite scalars." )
     }
   }
-  if( !is.numeric( info_frac ) || length( info_frac ) != 2L ||
+  if( !is.numeric( info_frac ) || !( length( info_frac ) %in% c( 1L, 2L ) ) ||
       anyNA( info_frac ) || any( !is.finite( info_frac ) ) ||
       any( info_frac <= 0 ) || any( info_frac > 1 ) ||
-      any( diff( info_frac ) <= 0 ) || info_frac[ 2L ] != 1 )
+      any( diff( info_frac ) <= 0 ) || info_frac[ length( info_frac ) ] != 1 )
   {
-    stop( "info_frac must contain two strictly increasing values ending at 1." )
+    stop( "info_frac must be 1 or contain two strictly increasing values ending at 1." )
   }
   vDesignTypes <- c(
     "OF", "P", "WT", "PT", "HP", "WToptimum", "asOF", "asP",
@@ -132,7 +132,7 @@
   {
     stop( "Unsupported typeOfDesign." )
   }
-  if( typeOfDesign == "asUser" )
+  if( typeOfDesign == "asUser" && length( info_frac ) == 2L )
   {
     if( !is.numeric( userAlphaSpending ) ||
         length( userAlphaSpending ) != 2L ||
@@ -176,7 +176,7 @@
     SelectionLook = integer( 0 ),
     SelectedIndex = character( 0 ),
     DroppedFlag = vFlags,
-    LastLook = 2L,
+    LastLook = length( design$info_frac ),
     Modify = FALSE,
     ModificationLook = integer( 0 ),
     newWeights = NA,
@@ -381,8 +381,10 @@
       incremental_stage2_pvalues = NULL,
       cumulative_stage2_pvalues = NULL,
       planned_sample_allocation = design$allocation$cumulative,
-      adapted_sample_allocation = design$allocation$cumulative,
-      adapted_alloc_ratio = design$allocRatio,
+      adapted_sample_allocation = if( length( design$info_frac ) == 1L )
+        NULL else design$allocation$cumulative,
+      adapted_alloc_ratio = if( length( design$info_frac ) == 1L )
+        NULL else design$allocRatio,
       adapted_covariance = NULL,
       stage2_boundary = NULL,
       adaptation = NULL,
@@ -433,8 +435,10 @@
     incremental_stage2_pvalues = NULL,
     cumulative_stage2_pvalues = NULL,
     planned_sample_allocation = design$allocation$cumulative,
-    adapted_sample_allocation = design$allocation$cumulative,
-    adapted_alloc_ratio = design$allocRatio,
+    adapted_sample_allocation = if( length( design$info_frac ) == 1L )
+      NULL else design$allocation$cumulative,
+    adapted_alloc_ratio = if( length( design$info_frac ) == 1L )
+      NULL else design$allocRatio,
     adapted_covariance = NULL,
     stage2_boundary = NULL,
     adaptation = NULL,
@@ -448,9 +452,10 @@
         cer_pcer = cer_result
       )
     ),
-    trial_completed = length( vActive ) == 0L,
+    trial_completed = length( vActive ) == 0L || length( design$info_frac ) == 1L,
     completion_reason = if( length( vActive ) == 0L )
-      "all_hypotheses_dropped" else NULL,
+      "all_hypotheses_dropped" else if( length( design$info_frac ) == 1L )
+        "final_look" else NULL,
     look_history = list(
       list(
         look = 1L,
@@ -471,11 +476,17 @@
   return( new_cer_analysis_state( design ) )
 }
 
-#' Set up a two-look CER analysis state
+#' Set up a one- or two-look CER analysis state
 #'
 #' `SetupAnalysisCER()` normalizes all planning inputs and computes the planned
 #' allocation, covariance, graph intersections, and CER boundaries. It returns
-#' the initial state used by `AnalyzeLookCER()` and `PlotGraphCER()`.
+#' the initial state used by `AnalyzeLookCER()` and `PlotGraphCER()`. For a
+#' one-look design the full type-I error is used at the only look; no
+#' conditional error or second-look adaptation is calculated. As in the
+#' existing CER calibration, each intersection with nonzero effective weight
+#' is calibrated to the full type-I error even when its weights sum to less
+#' than one. Its decisions can therefore differ from PC when graph weight is
+#' lost.
 #'
 #' @param nArms Number of arms including control.
 #' @param nEps Number of endpoints.
@@ -493,13 +504,15 @@
 #' @param strTestType CER test type: `"Parametric"`, `"Non-Parametric"`, or
 #'   `"Partly-Parametric"`.
 #' @param dAlpha One-sided type-I error rate.
-#' @param vInfoFracts Exactly two increasing cumulative information fractions,
-#'   ending at 1.
-#' @param strDesignType Group-sequential design type.
-#' @param dDeltaWT Wang--Tsiatis parameter.
-#' @param dDeltaPT1 Pampallona--Tsiatis parameter.
-#' @param dGammaA Alpha-spending parameter.
-#' @param vUserAlphaSpending Cumulative spending for `strDesignType = "asUser"`.
+#' @param vInfoFracts Either `c(1)` for a fixed-sample design or two strictly
+#'   increasing cumulative information fractions ending at 1.
+#' @param strDesignType Group-sequential design type. Ignored for one look.
+#' @param dDeltaWT Wang--Tsiatis parameter. Ignored for one look.
+#' @param dDeltaPT1 Pampallona--Tsiatis parameter. Ignored for one look.
+#' @param dGammaA Alpha-spending parameter. Ignored for one look.
+#' @param vUserAlphaSpending Cumulative spending for `strDesignType = "asUser"`
+#'   in a two-look design. Ignored for one look. Supplying any non-default
+#'   sequential-design or spending parameter for one look produces a warning.
 #' @param bPlotGraphs If `TRUE`, plot the initial graph.
 #' @return An initial `CERAnalysisState` object.
 #' @export
@@ -534,6 +547,40 @@ SetupAnalysisCER <- function(
     userAlphaSpending = vUserAlphaSpending
   )
 
+  nLooks <- length( vInfoFracts )
+  if( nLooks == 1L )
+  {
+    vIgnored <- character( 0 )
+    if( strDesignType != "asOF" )
+    {
+      vIgnored <- c( vIgnored, "strDesignType" )
+    }
+    if( dDeltaWT != 0 )
+    {
+      vIgnored <- c( vIgnored, "dDeltaWT" )
+    }
+    if( dDeltaPT1 != 0 )
+    {
+      vIgnored <- c( vIgnored, "dDeltaPT1" )
+    }
+    if( dGammaA != 2 )
+    {
+      vIgnored <- c( vIgnored, "dGammaA" )
+    }
+    if( !is.null( vUserAlphaSpending ) )
+    {
+      vIgnored <- c( vIgnored, "vUserAlphaSpending" )
+    }
+    if( length( vIgnored ) > 0L )
+    {
+      warning(
+        "Single-look CER uses the full alpha; sequential-design parameters ",
+        "are ignored: ", paste( vIgnored, collapse = ", " ), ".",
+        call. = FALSE
+      )
+    }
+  }
+
   # Normalize names and derive the hypothesis map before calling the shared
   # planning routines.
   nArms <- as.integer( nArms )
@@ -550,18 +597,22 @@ SetupAnalysisCER <- function(
     names( lSigma[[ iEndpoint ]] ) <- vArmNames[ seq_along( lSigma[[ iEndpoint ]] ) ]
   }
   mHypoMap <- getHypoMap2( "MAMSMEP", nHypothesis, nEps, nArms, lEpTypes )
-  lGraphs <- genWeights( w = vWeights, g = mGMatrix, HypothesisName = vHypotheses )
+  lGraphs <- genWeights(
+    w = vWeights, g = mGMatrix, HypothesisName = vHypotheses,
+    bPreserveDimensions = nLooks == 1L
+  )
   nMvtDimension <- nHypothesis
   mvtnorm_algo <- chooseMVTAlgo( nMvtDimension )
   lPlanned <- ComputeCERPlannedDesign(
-    nEps = nEps, nLooks = 2L, nHypothesis = nHypothesis,
+    nEps = nEps, nLooks = nLooks, nHypothesis = nHypothesis,
     EpType = lEpTypes, sigma = lSigma, prop.ctr = lCtrlProps,
     allocRatio = vAllocRatios, SampleSize = nSampleSize, alpha = dAlpha,
     info_frac = vInfoFracts, typeOfDesign = strDesignType, deltaWT = dDeltaWT,
     deltaPT1 = dDeltaPT1, gammaA = dGammaA,
     userAlphaSpending = vUserAlphaSpending, test.type = strTestType,
     HypoMap = mHypoMap, CommonStdDev = bCommonStdDev,
-    WH = lGraphs$IntersectionWeights, mvtnorm_algo = mvtnorm_algo
+    WH = lGraphs$IntersectionWeights, mvtnorm_algo = mvtnorm_algo,
+    bFixedSampleAnalysis = nLooks == 1L
   )
   lAllocation <- lPlanned$allocation
   dSigma <- lPlanned$Sigma
@@ -572,6 +623,7 @@ SetupAnalysisCER <- function(
   design <- list(
     nArms = nArms,
     nEps = nEps,
+    nLooks = nLooks,
     SampleSize = nSampleSize,
     EpType = lEpTypes,
     sigma = lSigma,
@@ -620,7 +672,10 @@ SetupAnalysisCER <- function(
 #' Pass the initial state from `SetupAnalysisCER()` for look 1 and the returned
 #' state from look 1 for look 2. Stage-2 `vRawPVals` values are incremental
 #' p-values. Selection, sample size, and strategy changes are applied in that
-#' order before CER boundary recalibration. No console input or output is used.
+#' order before CER boundary recalibration. A one-look design completes after
+#' look 1 and does not calculate CER/PCER. Look-2 adaptation arguments
+#' supplied at look 1 are ignored with warnings. No console input or output
+#' is used.
 #'
 #' @param cState A `CERAnalysisState` returned by `SetupAnalysisCER()` or a
 #'   preceding `AnalyzeLookCER()` call.
@@ -679,7 +734,7 @@ AnalyzeLookCER <- function(
     mcpObj$p_raw_stage1 <- mcpObj$p_raw
     lStage1 <- PerformStage1Test(
       nArms = cState$nArms, nEps = cState$nEps, EpType = cState$EpType,
-      nLooks = 2L, nHypothesis = length( cState$hypothesis_names ),
+      nLooks = length( cState$info_frac ), nHypothesis = length( cState$hypothesis_names ),
       sigma = cState$sigma, prop.ctr = cState$prop.ctr,
       allocRatio = cState$allocRatio, SampleSize = cState$SampleSize,
       alpha = cState$alpha, info_frac = cState$info_frac,
@@ -691,7 +746,8 @@ AnalyzeLookCER <- function(
       WH = cState$planned_intersection_weights,
       mvtnorm_algo = cState$mvtnorm_algo,
       userAlphaSpending = cState$userAlphaSpending,
-      lPlannedDesign = cState$lPlanned
+      lPlannedDesign = cState$lPlanned,
+      bFixedSampleAnalysis = length( cState$info_frac ) == 1L
     )
     mcpObj$Stage1Obj <- lStage1$Stage1Obj
     mcpObj$AllocSampleSize <- lStage1$Stage1Obj$AllocSampleSize
@@ -708,9 +764,10 @@ AnalyzeLookCER <- function(
       ]
       row.names( mcpObj$WH ) <- NULL
     }
-    lCer <- .cer_structured_cer(
-      design = cState, wh = mcpObj$WH, p_stage1 = mcpObj$p_raw
-    )
+    lCer <- if( length( cState$info_frac ) == 1L ) NULL else
+      .cer_structured_cer(
+        design = cState, wh = mcpObj$WH, p_stage1 = mcpObj$p_raw
+      )
     cState <- .cer_new_state( cState, mcpObj, lStage1, lCer )
     if( isTRUE( bPlotGraphs ) )
     {

@@ -43,5 +43,8 @@ A `CERAnalysisState` object.
 Pass the initial state from `SetupAnalysisCER()` for look 1 and the returned
 state from look 1 for look 2. Stage-2 `vRawPVals` values are incremental
 p-values. Selection, sample size, and strategy changes are applied in that
-order before CER boundary recalibration. No console input or output is used.
+order before CER boundary recalibration. A one-look design completes after
+look 1 and does not calculate CER/PCER. Look-2 adaptation arguments
+supplied at look 1 are ignored with warnings. No console input or output
+is used.
 }

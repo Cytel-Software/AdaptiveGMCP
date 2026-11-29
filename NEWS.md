@@ -10,6 +10,12 @@
 * `AnalyzeLookPEPC()` now reuses the exported calculator instead of an internal
   duplicate. Its cumulative sample-size contract, selection behavior, planned
   inverse-normal weights, and efficacy boundaries remain unchanged.
+* `SetupAnalysisCER()` and `AnalyzeLookCER()` now support fixed-sample,
+  single-look analyses with planned intersection boundaries and closed
+  testing. Non-default sequential-design parameters produce a warning, and
+  conditional error and second-look adaptation results are not calculated.
+  Existing CER intersection calibration is retained, including when graph
+  weights are lost.
 
 ## Corrections
 

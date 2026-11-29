@@ -46,8 +46,11 @@ varCovZ_Null <- function(i1, k1, i2, k2, allocRatio, info_frac) {
 # allocRatio : allocation ratio for the arms
 # CommonStdDev : Logical flag indicating whether common standard deviation is assumed across arms
 # info_frac : information fraction at look 1
+# bPreserveDimensions : retain singleton information-matrix dimensions
+# Returns information and covariance matrices for each endpoint.
 #------------------------------------------------ -
-getSigma <- function(EpType, SS_Cum, sigma, prop.ctr, allocRatio, CommonStdDev, info_frac) {
+getSigma <- function(EpType, SS_Cum, sigma, prop.ctr, allocRatio, CommonStdDev, info_frac,
+                     bPreserveDimensions = FALSE) {
 
   #Treatment standard Deviation is same is control
   if(CommonStdDev == T){
@@ -91,6 +94,10 @@ getSigma <- function(EpType, SS_Cum, sigma, prop.ctr, allocRatio, CommonStdDev, 
     InfoMatrix <- sapply(ctrSS, function(x) {
       x * capLambda
     }) # row=hypothesis, col=looks
+    if (bPreserveDimensions && is.null(dim(InfoMatrix)))
+    {
+      InfoMatrix <- matrix(InfoMatrix, nrow = nHypothesisEp, ncol = nLooksEp)
+    }
     InfoMat[[paste("EP", i, sep = "")]] <- InfoMatrix
 
     ############### Computation of Z scale Sigma Matrix ################
@@ -133,7 +140,7 @@ getSigma <- function(EpType, SS_Cum, sigma, prop.ctr, allocRatio, CommonStdDev, 
     SigmaS[[paste("EP", i, sep = "")]] <- sigmaS
     #----------------------------End of SigmaS-------------------------
   }
-  list("InfoMatrix" = InfoMat, "SigmaZ" = SigmaZ, "SigmaS" = SigmaS)
+  return(list("InfoMatrix" = InfoMat, "SigmaZ" = SigmaZ, "SigmaS" = SigmaS))
 }
 
 

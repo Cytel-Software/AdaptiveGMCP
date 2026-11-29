@@ -4,12 +4,15 @@
 #
 # --------------------------------------------------------------------------------------------------
 
-# Planned CER design artifacts -------------------------- -
+# Compute allocation, covariance, and boundaries from the CER design arguments.
+# `compute_covariance` controls covariance calculation and
+# `bFixedSampleAnalysis` enables the non-interactive single-look path.
+# Return the planned allocation, covariance, and boundary objects.
 ComputeCERPlannedDesign <- function(
     nEps, nLooks, nHypothesis, EpType, sigma, prop.ctr, allocRatio,
     SampleSize, alpha, info_frac, typeOfDesign, deltaWT, deltaPT1, gammaA,
     userAlphaSpending, test.type, HypoMap, CommonStdDev, WH, mvtnorm_algo,
-    compute_covariance = TRUE )
+    compute_covariance = TRUE, bFixedSampleAnalysis = FALSE )
 {
   lAllocation <- getPlanAllocatedSamples(
     SS = SampleSize, allocRatio = allocRatio, info_frac = info_frac
@@ -17,7 +20,8 @@ ComputeCERPlannedDesign <- function(
   dSigma <- if( isTRUE( compute_covariance ) ) getSigma(
     SS_Cum = lAllocation$CumulativeSamples, EpType = EpType,
     sigma = sigma, prop.ctr = prop.ctr, allocRatio = allocRatio,
-    CommonStdDev = CommonStdDev, info_frac = info_frac
+    CommonStdDev = CommonStdDev, info_frac = info_frac,
+    bPreserveDimensions = bFixedSampleAnalysis
   ) else NA
   lBoundary <- planBdryCER(
     nHypothesis = nHypothesis, nEps = nEps, nLooks = nLooks,
@@ -25,7 +29,8 @@ ComputeCERPlannedDesign <- function(
     deltaWT = deltaWT, deltaPT1 = deltaPT1, gammaA = gammaA,
     userAlphaSpending = userAlphaSpending, test.type = test.type,
     Sigma = dSigma, WH = WH, HypoMap = HypoMap, Scale = "Score",
-    planSSCum = lAllocation$CumulativeSamples, mvtnorm_algo = mvtnorm_algo
+    planSSCum = lAllocation$CumulativeSamples, mvtnorm_algo = mvtnorm_algo,
+    bFixedSampleAnalysis = bFixedSampleAnalysis
   )
   return( list(
     allocation = lAllocation,
@@ -34,12 +39,14 @@ ComputeCERPlannedDesign <- function(
   ) )
 }
 
-# Perform Stage-1 Test -------------------------- -
+# Test stage-1 p-values using the CER design inputs and optional precomputed
+# `lPlannedDesign`. `bFixedSampleAnalysis` selects single-look dimension
+# handling. Return formatted tables and the structured stage-1 analysis.
 PerformStage1Test <- function(nArms, nEps, EpType, nLooks, nHypothesis, 
     sigma, prop.ctr, allocRatio, SampleSize, alpha, info_frac, typeOfDesign, 
     deltaWT, deltaPT1, gammaA, des.type, test.type, Stage1Pvalues, HypoMap,
     CommonStdDev, WH, mvtnorm_algo, userAlphaSpending = NULL,
-    lPlannedDesign = NULL) {
+    lPlannedDesign = NULL, bFixedSampleAnalysis = FALSE) {
   if( is.null( lPlannedDesign ) )
   {
     lPlanned <- ComputeCERPlannedDesign(
@@ -51,7 +58,8 @@ PerformStage1Test <- function(nArms, nEps, EpType, nLooks, nHypothesis,
       userAlphaSpending = userAlphaSpending, test.type = test.type,
       HypoMap = HypoMap, CommonStdDev = CommonStdDev, WH = WH,
       mvtnorm_algo = mvtnorm_algo,
-      compute_covariance = test.type %in% c( "Partly-Parametric", "Parametric" )
+      compute_covariance = test.type %in% c( "Partly-Parametric", "Parametric" ),
+      bFixedSampleAnalysis = bFixedSampleAnalysis
     )
   } else
   {
@@ -67,11 +75,12 @@ PerformStage1Test <- function(nArms, nEps, EpType, nLooks, nHypothesis,
     WH = WH,
     boundary = plan_Bdry$Stage1Bdry,
     pValues = Stage1Pvalues,
-    Stage1RejStatus = rep(FALSE, length(Stage1Pvalues))
+    Stage1RejStatus = rep(FALSE, length(Stage1Pvalues)),
+    bPreserveDimensions = bFixedSampleAnalysis
   )
 
   intHypTab <- Stage1Analysis$IntersectHypoTest
-  HypoTab <- intHypTab[, grep("H", names(intHypTab))]
+  HypoTab <- intHypTab[, grep("H", names(intHypTab)), drop = !bFixedSampleAnalysis]
   InterHyp <- apply(HypoTab, 1, function(h) {
     paste(names(HypoTab)[which(h == 1)], collapse = ",")
   })
@@ -107,5 +116,5 @@ PerformStage1Test <- function(nArms, nEps, EpType, nLooks, nHypothesis,
     "Sigma" = Sigma, "WH" = WH, "plan_Bdry" = plan_Bdry, "Stage1Analysis" = Stage1Analysis
   )
 
-  list("Stage1Tables" = Stage1Tables, "Stage1Obj" = Stage1Obj)
+  return(list("Stage1Tables" = Stage1Tables, "Stage1Obj" = Stage1Obj))
 }
