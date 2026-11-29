@@ -48,8 +48,11 @@ Updated "PCAnalysisState" object.
 \description{
 Advances an existing state from [SetupAnalysisPEPC()] by exactly one look.
 The current-look population correlation matrix is derived from the
-supplied full- and sub-population sample sizes and then passed to
-[AnalyzeLookPC()].
+supplied full- and sub-population sample sizes by
+\code{\link{CalculatePECorrelationMatrix}()} and then passed to
+\code{\link{AnalyzeLookPC}()}.
+Its count-based, common-variance assumptions and hypothesis ordering apply
+here as well; cross-endpoint correlations are treated as unknown.
 PE analysis currently supports a maximum of two analyzed looks per design state.
 The caller is responsible for performing each formal analysis at its
 scheduled information fraction.

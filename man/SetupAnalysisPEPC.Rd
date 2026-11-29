@@ -62,7 +62,8 @@ setup remains design-only.
 PE wrapper contract:
 - [SetupAnalysisPEPC()] does not compute or store a correlation matrix.
 - [AnalyzeLookPEPC()] requires look-specific population sample sizes and
-  computes the correlation matrix for that look.
+  computes the correlation matrix for that look using
+  \code{\link{CalculatePECorrelationMatrix}()}.
 - \code{vInfoFracts} defines the planned analysis schedule and
   boundaries; it is distinct from the cumulative sample sizes supplied to
   [AnalyzeLookPEPC()] at each formal look.

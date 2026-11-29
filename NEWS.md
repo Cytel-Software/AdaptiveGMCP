@@ -1,3 +1,24 @@
+# AdaptGMCP 2.4.0 (development version)
+
+## New Features
+
+* Added exported `CalculatePECorrelationMatrix()` to calculate a population-
+  enrichment test-statistic correlation matrix from control-first full-
+  population and subgroup sample counts and an endpoint count. The function
+  documents its common-variance assumptions, canonical hypothesis ordering,
+  unknown cross-endpoint correlations, and support for singular endpoint blocks.
+* `AnalyzeLookPEPC()` now reuses the exported calculator instead of an internal
+  duplicate. Its cumulative sample-size contract, selection behavior, planned
+  inverse-normal weights, and efficacy boundaries remain unchanged.
+
+## Corrections
+
+* Corrected different-treatment correlations across full and subgroup
+  populations to use the shared full-population control covariance. Unequal
+  subgroup proportions now produce valid positive-semidefinite endpoint
+  blocks under the documented assumptions. The separate look-2 cumulative-
+  versus-incremental sample-handling concern remains unresolved.
+
 # AdaptGMCP 2.3.1 (2026-11-24)
 
 ## Corrections

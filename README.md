@@ -48,6 +48,9 @@ analyses, simulation, and graph visualization:
   `AnalyzeLookPC` analyzes each look, and `PlotAnalysisGraph` displays its
   graph. `SetupAnalysisPEPC` and `AnalyzeLookPEPC` provide the population-
   enrichment specialization.
+- **Population-enrichment correlation:** `CalculatePECorrelationMatrix`
+  calculates the full-population/subgroup test-statistic correlation matrix
+  independently of an analysis state.
 - **Simulation:** `simMAMSMEP` runs adaptive multi-arm, multi-stage,
   multi-endpoint simulations; `GeneratePowerTablePlots` returns wide and long
   power-summary tables.
@@ -186,14 +189,48 @@ PlotAnalysisGraph(state, nStage = 2)
   ?PlotAnalysisGraph
   ```
 
+### Population-Enrichment Correlation Matrix
+
+Use `CalculatePECorrelationMatrix()` to calculate correlations from full-
+population and nested-subgroup sample sizes, without supplying a graph,
+p-values, information fractions, or an analysis state:
+
+```R
+correlation <- CalculatePECorrelationMatrix(
+  vFullPopulationSampleSizes = c( 120, 80, 70 ),
+  vSubpopulationSampleSizes = c( 90, 55, 45 ),
+  nEndpoints = 1
+)
+correlation
+```
+
+Counts are ordered as control, treatment 1, treatment 2, and so on. They must be
+finite and strictly positive, and subgroup counts cannot exceed full-population
+counts. `nEndpoints` is a positive integer; the same arm counts apply to each
+endpoint. No whole-number restriction is imposed on sample sizes.
+
+The calculation assumes independent arms and mean-difference statistics with
+a common outcome variance across arms and populations within each endpoint.
+The returned matrix has `2 * nEndpoints * nTreatments` rows and columns named
+`H1`, `H2`, and so on. Full-population hypotheses precede subgroup hypotheses;
+within each population, endpoints are ordered first and treatments second.
+Correlations between different endpoints remain unknown (`NA`), not zero.
+Identical populations can produce valid singular endpoint blocks.
+
+Supply counts for the data underlying the statistics being correlated. The
+calculator does not distinguish cumulative from stage-specific data or infer
+stage increments. See `?CalculatePECorrelationMatrix` for the formulas.
+
 ### Non-Interactive Population-Enrichment Analysis (PE-PC)
 
 PE-PC is a population-enrichment specialization of the generic PC interface.
 Use its two wrapper functions when hypotheses are defined for a full population
 and a nested subgroup. PE-PC currently supports one-look or two-look designs
-and derives each look's correlation matrix from the cumulative full-population
-and subgroup sample sizes supplied at that look. This two-look restriction does
-not apply to the generic `SetupAnalysisPC()`/`AnalyzeLookPC()` interface.
+and calls `CalculatePECorrelationMatrix()` with the cumulative full-population
+and subgroup sample sizes supplied at each look. The calculator's common-variance
+assumptions and hypothesis ordering apply to this wrapper. This two-look
+restriction does not apply to the generic
+`SetupAnalysisPC()`/`AnalyzeLookPC()` interface.
 
 ```R
 library( AdaptGMCP )
@@ -246,10 +283,16 @@ keep counts non-decreasing across looks. The complete runnable workflow,
 including interpretation and troubleshooting notes, is in
 `internalData/PopEnrich_Analysis_Ex.R`.
 
+PE-PC retains its existing cumulative-count contract and does not derive
+look-2 increments for the correlation calculation. That distinction matters
+when the supplied p-values describe only newly accrued stage-2 data; the
+stage-specific sample-handling concern is not corrected by this release.
+
 - **Documentation:** For detailed documentation on the PE-PC functions, run:
   ```R
   ?SetupAnalysisPEPC
   ?AnalyzeLookPEPC
+  ?CalculatePECorrelationMatrix
   ```
 
 ## Note

@@ -111,6 +111,25 @@ where:
 - n_d, n_0 are full-population treatment/control sizes
 - m_d, m_0 are subgroup treatment/control sizes
 
+The exported `CalculatePECorrelationMatrix()` implements this calculation.
+Its only inputs are control-first full-population and subgroup sample-size
+vectors, plus the positive integer endpoint count (`nEndpoints = 1` for this
+simple case). The assumptions are independent arms and mean-difference
+statistics with a common variance across arms and both populations within
+each endpoint. The output uses the canonical `H1`/`H2` order above.
+
+For multiple treatments, different-treatment correlations across populations
+use the shared full-population control covariance:
+`(1 / n_full_control) / sqrt(V_full_i * V_sub_j)`, where each variance factor
+is the sum of reciprocal control and treatment counts. This correction permits
+unequal subgroup proportions while retaining positive-semidefinite endpoint
+blocks. Cross-endpoint pairs remain unknown; singular endpoint blocks are valid.
+
+`AnalyzeLookPEPC()` calls the same exported calculator rather than maintaining
+a duplicate implementation. Its cumulative-count contract is unchanged:
+the wrapper does not derive stage-2 increments, so stage-specific and cumulative
+sample counts must not be interpreted as interchangeable.
+
 When correlation entries are unknown (NA), analysis must still avoid invalid
 multivariate calculations by partitioning into cliques of known pairwise
 correlations.
@@ -128,8 +147,11 @@ Setup inputs:
 Per-look inputs:
 
 - `vRawPVals` for active hypotheses
-- optional `vSelectHypo`, `vWeights`, `mGMatrix`, and
-  `mCorrelation` for look > 1
+- cumulative `vFullPopulationSampleSizes` and `vSubpopulationSampleSizes`
+- optional `vSelectHypo`, `vWeights`, and `mGMatrix` for look > 1
+
+The PE wrapper derives correlation internally with
+`CalculatePECorrelationMatrix()`; it does not accept `mCorrelation`.
 
 ## Expected Outputs
 
