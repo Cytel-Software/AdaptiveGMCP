@@ -4,16 +4,33 @@
 #
 # --------------------------------------------------------------------------------------------------
 
-#### Compute plan boundary for parametric, non-parametric and mixed case
+# Compute planned CER boundaries from design, allocation, covariance and graph
+# inputs. `bFixedSampleAnalysis` enables the non-interactive one-look path.
+# Return the boundary matrices, formatted tables, and final critical points.
 planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
                         typeOfDesign, deltaWT, deltaPT1, gammaA,
                         userAlphaSpending, test.type, Sigma, WH,
-                        HypoMap, Scale, planSSCum, mvtnorm_algo) {
+                        HypoMap, Scale, planSSCum, mvtnorm_algo,
+                        bFixedSampleAnalysis = FALSE) {
   Method <- c()
   SubSets <- c()
   SignfLevelStage1 <- SignfLevelStage2 <- c()
 
-  if(typeOfDesign == "WT"){
+  if (bFixedSampleAnalysis)
+  {
+    if (nLooks != 1L)
+    {
+      stop("A fixed-sample CER analysis must have exactly one look.")
+    }
+    # Parametric integration preserves an existing RNG seed. Initialize one
+    # temporarily when the caller has not yet used R's random-number generator.
+    if (!exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
+    {
+      set.seed(200295)
+      on.exit(rm(".Random.seed", envir = .GlobalEnv), add = TRUE)
+    }
+    alpha1 <- alpha
+  } else if(typeOfDesign == "WT"){
     alpha1 <- rpact::getDesignGroupSequential(
       kMax = nLooks, alpha = alpha,
       informationRates = info_frac,
@@ -50,9 +67,14 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
   }
 
 
-  Stage1Bdry <- Stage2Bdry <- matrix(0, nrow = nrow(WH), ncol = nHypothesis)
+  Stage1Bdry <- matrix(0, nrow = nrow(WH), ncol = nHypothesis)
+  Stage2Bdry <- if (bFixedSampleAnalysis) NULL else
+    matrix(0, nrow = nrow(WH), ncol = nHypothesis)
   colnames(Stage1Bdry) <- paste("a", 1:nHypothesis, "1", sep = "")
-  colnames(Stage2Bdry) <- paste("a", 1:nHypothesis, "2", sep = "")
+  if (!is.null(Stage2Bdry))
+  {
+    colnames(Stage2Bdry) <- paste("a", 1:nHypothesis, "2", sep = "")
+  }
 #browser()
   for (i in 1:nrow(WH))
   {
@@ -73,7 +95,8 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
     SubSets <- c(SubSets, conn_Sets_name)
     Method <- c(Method, get_Sets$Method)
     siglev1 <- siglev2 <- list()
-    siglev1 <- append(siglev1, round(alpha1, 10))
+    dIntersectionAlpha <- if (bFixedSampleAnalysis && !any(w != 0)) 0 else alpha1
+    siglev1 <- append(siglev1, round(dIntersectionAlpha, 10))
     siglev2 <- append(siglev2, alpha)
     wJ <- as.numeric(w) # wJ : weights for the intersection J(including weights with 0)
 
@@ -112,8 +135,18 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
       totalbrdycrossingprobstage1(cJ1 = x) - alpha1
     }
 
-    # Find the root using uniroot
-    cJ1 <- uniroot(f = searchcJ1, interval = c(alpha1 * 0.999, alpha1 / max(w[w != 0])), tol = 1E-6)$root
+    # An intersection with no effective weight cannot spend alpha or reject.
+    cJ1 <- if (bFixedSampleAnalysis && !any(w != 0))
+    {
+      0
+    } else
+    {
+      uniroot(
+        f = searchcJ1,
+        interval = c(alpha1 * 0.999, alpha1 / max(w[w != 0])),
+        tol = if (bFixedSampleAnalysis) 1E-10 else 1E-6
+      )$root
+    }
 
     # Update Stage1 Bdry matrix
     Stage1Bdry[i, as.numeric(unlist(conn_Sets))] <- cJ1 * w[as.numeric(unlist(conn_Sets))]
@@ -121,45 +154,55 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
     #=================================================================
     #Define function for total brdy crossing probability at stage 2
     #=================================================================
-   totalbrdycrossingprobstage2 = function(cJ2){
-     # #########################
-     # browser()
-     # #########################
-     #siglev <- append(siglev, paste("S2:", alpha))
-     exitproblist = numeric()
-     for (edx in conn_Sets) {
-       if (length(edx) > 1) {
-         ## Dunnett Weighted Parametric ##
-         gIDX <- unique(HypoMap[edx, ]$Groups)
-         #Exist probability for parametric sub-set at stage 2
-         exitproblist <- c(exitproblist,
-                           exitProbStage2(gIDX = gIDX, hIDX = edx, cJ2, cJ1 = cJ1, wJ = wJ,
-                                          Sigma = Sigma, Scale = Scale, 
-                                          mvtnorm_algo = mvtnorm_algo, underNull = TRUE))
-       } else {
-         ## Non-Parametric ##
-         PlanSSHyp <- getHypoSS(SS = planSSCum, HypoMap = HypoMap)
-         ss1 = PlanSSHyp[[1]][edx]; ss2 = PlanSSHyp[[2]][edx]
-         #Exist probability for non parametric sub-set at stage 2
-         exitproblist <- c(exitproblist,
-                           exitProbStage2Nparam2(cJ2, cJ1, ss1 = ss1, ss2 = ss2,
-                                                 wJ, hIDX = edx, t1 = info_frac[1],
-                                                 mvtnorm_algo = mvtnorm_algo))
-       }
-     }
-     return(sum(na.omit(exitproblist)))
-   }
+    if (!bFixedSampleAnalysis)
+    {
+      # Return the combined stage-2 crossing probability for multiplier cJ2.
+      totalbrdycrossingprobstage2 <- function(cJ2)
+      {
+        # #########################
+        # browser()
+        # #########################
+        #siglev <- append(siglev, paste("S2:", alpha))
+        exitproblist <- numeric()
+        for (edx in conn_Sets)
+        {
+          if (length(edx) > 1)
+          {
+            ## Dunnett Weighted Parametric ##
+            gIDX <- unique(HypoMap[edx, ]$Groups)
+            #Exist probability for parametric sub-set at stage 2
+            exitproblist <- c(exitproblist,
+                              exitProbStage2(gIDX = gIDX, hIDX = edx, cJ2, cJ1 = cJ1, wJ = wJ,
+                                             Sigma = Sigma, Scale = Scale,
+                                             mvtnorm_algo = mvtnorm_algo, underNull = TRUE))
+          } else
+          {
+            ## Non-Parametric ##
+            PlanSSHyp <- getHypoSS(SS = planSSCum, HypoMap = HypoMap)
+            ss1 <- PlanSSHyp[[1]][edx]
+            ss2 <- PlanSSHyp[[2]][edx]
+            #Exist probability for non parametric sub-set at stage 2
+            exitproblist <- c(exitproblist,
+                              exitProbStage2Nparam2(cJ2, cJ1, ss1 = ss1, ss2 = ss2,
+                                                    wJ, hIDX = edx, t1 = info_frac[1],
+                                                    mvtnorm_algo = mvtnorm_algo))
+          }
+        }
+        return(sum(na.omit(exitproblist)))
+      }
 
-    # Define the function to find the root
-   searchcJ2 = function(x){
-     totalbrdycrossingprobstage2(cJ2 = x) - alpha
-   }
+      # Return the stage-2 crossing-probability difference from alpha at x.
+      searchcJ2 <- function(x)
+      {
+        return(totalbrdycrossingprobstage2(cJ2 = x) - alpha)
+      }
 
-   # Find the root using uniroot
-   cJ2 <- uniroot(f = searchcJ2 , interval = c((alpha - alpha1) * 0.999, alpha / max(w[w!= 0])), tol = 1E-6)$root
+      # Find the root using uniroot
+      cJ2 <- uniroot(f = searchcJ2 , interval = c((alpha - alpha1) * 0.999, alpha / max(w[w!= 0])), tol = 1E-6)$root
 
-   # Update Stage1 Bdry matrix
-   Stage2Bdry[i, as.numeric(unlist(conn_Sets))] <- cJ2 * w[as.numeric(unlist(conn_Sets))]
+      # Update Stage2 Bdry matrix
+      Stage2Bdry[i, as.numeric(unlist(conn_Sets))] <- cJ2 * w[as.numeric(unlist(conn_Sets))]
+    }
 
     SignfLevelStage1 <- c(
       SignfLevelStage1,
@@ -187,7 +230,7 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
   InterWeightsTab <- WH
 
   # Weight Table Preparation for outputs
-  HypoTab <- WH[, 1:(ncol(WH) / 2)]
+  HypoTab <- WH[, 1:(ncol(WH) / 2), drop = !bFixedSampleAnalysis]
   InterHyp <- apply(HypoTab, 1, function(h) {
     paste(names(HypoTab)[which(h == 1)], collapse = ",")
   })
@@ -265,10 +308,10 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
     )
   }
 
-  list(
+  return(list(
     "Stage1Bdry" = Stage1Bdry,
     "Stage2Bdry" = Stage2Bdry,
     "PlanBdryTable" = PlanBdryTab,
-    "CriticalPoints" = c(cJ1, cJ2)
-  )
+    "CriticalPoints" = if (bFixedSampleAnalysis) cJ1 else c(cJ1, cJ2)
+  ))
 }

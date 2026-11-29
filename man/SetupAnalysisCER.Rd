@@ -2,7 +2,7 @@
 % Please edit documentation in R/CERAnalysisApi.R
 \name{SetupAnalysisCER}
 \alias{SetupAnalysisCER}
-\title{Set up a two-look CER analysis state}
+\title{Set up a one- or two-look CER analysis state}
 \usage{
 SetupAnalysisCER(
   nArms = 3,
@@ -55,18 +55,20 @@ treatment 1, treatment 2, and so on.}
 
 \item{dAlpha}{One-sided type-I error rate.}
 
-\item{vInfoFracts}{Exactly two increasing cumulative information fractions,
-ending at 1.}
+\item{vInfoFracts}{Either `c(1)` for a fixed-sample design or two strictly
+increasing cumulative information fractions ending at 1.}
 
-\item{strDesignType}{Group-sequential design type.}
+\item{strDesignType}{Group-sequential design type. Ignored for one look.}
 
-\item{dDeltaWT}{Wang--Tsiatis parameter.}
+\item{dDeltaWT}{Wang--Tsiatis parameter. Ignored for one look.}
 
-\item{dDeltaPT1}{Pampallona--Tsiatis parameter.}
+\item{dDeltaPT1}{Pampallona--Tsiatis parameter. Ignored for one look.}
 
-\item{dGammaA}{Alpha-spending parameter.}
+\item{dGammaA}{Alpha-spending parameter. Ignored for one look.}
 
-\item{vUserAlphaSpending}{Cumulative spending for `strDesignType = "asUser"`.}
+\item{vUserAlphaSpending}{Cumulative spending for `strDesignType = "asUser"`
+in a two-look design. Ignored for one look. Supplying any non-default
+sequential-design or spending parameter for one look produces a warning.}
 
 \item{bPlotGraphs}{If `TRUE`, plot the initial graph.}
 }
@@ -76,5 +78,11 @@ An initial `CERAnalysisState` object.
 \description{
 `SetupAnalysisCER()` normalizes all planning inputs and computes the planned
 allocation, covariance, graph intersections, and CER boundaries. It returns
-the initial state used by `AnalyzeLookCER()` and `PlotGraphCER()`.
+the initial state used by `AnalyzeLookCER()` and `PlotGraphCER()`. For a
+one-look design the full type-I error is used at the only look; no
+conditional error or second-look adaptation is calculated. As in the
+existing CER calibration, each intersection with nonzero effective weight
+is calibrated to the full type-I error even when its weights sum to less
+than one. Its decisions can therefore differ from PC when graph weight is
+lost.
 }

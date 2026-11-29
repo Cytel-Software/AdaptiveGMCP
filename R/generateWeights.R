@@ -4,11 +4,11 @@
 #
 # --------------------------------------------------------------------------------------------------
 
-# Generate weights for all intersection hypothesis
-# w Initial Weights
-# g Initial Transition Matrix
-# HypothesisName Hypotheses Name
-genWeights <- function(w, g, HypothesisName) {
+# Generate intersection weights and graphs from initial weights `w`, graph `g`,
+# and optional hypothesis names. `bPreserveDimensions` retains the singleton
+# hypothesis column and excludes an empty intersection for one hypothesis.
+# Return the weights and graph metadata.
+genWeights <- function(w, g, HypothesisName, bPreserveDimensions = FALSE) {
   # Input Validation
   if (length(w) != nrow(g) || length(w) != ncol(g)) stop("Error: length(w), nrow(g) and ncol(g) are not same | function: genWeights")
   if (!missing(HypothesisName)) {
@@ -20,7 +20,8 @@ genWeights <- function(w, g, HypothesisName) {
   startNodes <- Nodes <- list("Node" = w)
   startEdeges <- Edges <- list("Edges" = g)
 
-  for (genIDX in seq_len(max(n - 1, 0)))
+  vGenerations <- if (bPreserveDimensions && n == 1L) integer(0) else 1:(n - 1)
+  for (genIDX in vGenerations)
   {
     nextIntersects <- list()
     nextNodes <- list()
@@ -54,9 +55,12 @@ genWeights <- function(w, g, HypothesisName) {
   }
   WH <- data.frame(cbind(do.call(rbind, InterSects), do.call(rbind, Nodes)))
   row.names(WH) <- NULL
-  IntersectIDX <- as.vector(apply(WH[, 1:(ncol(WH) / 2)], 1, function(x) {
-    paste(x, collapse = "")
-  }))
+  IntersectIDX <- as.vector(apply(
+    WH[, 1:(ncol(WH) / 2), drop = !bPreserveDimensions], 1,
+    function(x) {
+      paste(x, collapse = "")
+    }
+  ))
 
   if (!missing(HypothesisName)) {
     colnames(WH) <- c(

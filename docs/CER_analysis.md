@@ -1,4 +1,51 @@
 # adaptGMCP_CER() api and corresponding non-interactive api
+
+## Non-interactive fixed-sample analysis
+
+`SetupAnalysisCER()` accepts `vInfoFracts = c(1)` for a one-look trial.
+It plans each intersection boundary using the same weighted local tests and
+parametric covariance calculations as the two-look CER analysis. The full
+type-I error is available at the only look; an intersection with no effective
+weight cannot reject.
+
+The existing CER calibration uses the full type-I error for each intersection
+with nonzero weight, even if its weights sum to less than one. Consequently,
+when graph transitions lose weight, one-look CER decisions can differ from
+fixed-sample PC decisions, which preserve that lost weight. Comparisons with
+PC should use designs with equivalent local tests and calibrations.
+
+```r
+state <- SetupAnalysisCER(
+  nArms = 3, nEps = 1, nSampleSize = 300,
+  lEpTypes = list(EP1 = "Continuous"),
+  lSigma = list(EP1 = c(1, 1, 1)),
+  bCommonStdDev = TRUE, lCtrlProps = list(EP1 = NA),
+  vWeights = c(0.5, 0.5),
+  mGMatrix = matrix(c(0, 1, 1, 0), nrow = 2, byrow = TRUE),
+  strTestType = "Parametric", vInfoFracts = c(1)
+)
+result <- AnalyzeLookCER(state, vRawPVals = c(H1 = 0.013, H2 = 0.02))
+result$results$stage1$intersection_rejection
+result$results$stage1$primary_rejection
+```
+
+The result includes the planned allocation, covariance, stage-1 boundaries,
+closed-testing decisions, and look history. The trial is complete after this
+call even when some hypotheses are not rejected; another analysis call is an
+error. `plan_boundary$Stage2Bdry` and `results$stage1$cer_pcer` are `NULL`;
+no CER/PCER or second-look adaptation is calculated.
+
+For one look, `strDesignType`, `dDeltaWT`, `dDeltaPT1`, `dGammaA`, and
+`vUserAlphaSpending` do not affect the boundary. A warning identifies any
+non-default values; supported design types and finite scalar spending
+parameters are still validated. In particular, `strDesignType = "asUser"`
+does not require a two-element spending vector for a one-look design. The
+look-2 adaptation arguments to `AnalyzeLookCER()` are ignored with warnings
+at look 1. The interactive API and the two-look non-interactive workflow
+remain unchanged.
+
+## Interactive two-look analysis
+
 **Purpose**
 
 `cerAdaptGMCP_Analysis.R:29` runs an interactive two-stage adaptive graphical multiple-comparison procedure using the conditional error rate principle.

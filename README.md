@@ -26,7 +26,7 @@ install.packages(
 )
 
 install.packages(
-  "path/to/AdaptGMCP_2.3.0.tar.gz",
+  "path/to/AdaptGMCP_<version>.tar.gz",
   repos = NULL,
   type = "source"
 )
@@ -86,8 +86,10 @@ For detailed usage and arguments of each function, please refer to the help sect
 For scripted CER analyses without console prompts, use `SetupAnalysisCER`
 to create the design state and call `AnalyzeLookCER` once for each formal
 look. The returned state carries the analysis forward; `PlotGraphCER` plots
-the planned or analyzed hypothesis graph. This interface supports two-look
-designs.
+the planned or analyzed hypothesis graph. This interface supports one-look
+fixed-sample designs (`vInfoFracts = c(1)`) and two-look designs. A one-look
+analysis completes after its only look and does not calculate CER/PCER or
+second-look adaptations.
 
 - **Example script:** [internalData/CER_Analysis_NonInteractive_Example.R](internalData/CER_Analysis_NonInteractive_Example.R)
 - **Documentation:** For detailed documentation on all arguments, run:

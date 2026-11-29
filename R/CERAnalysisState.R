@@ -31,7 +31,8 @@ print.CERAnalysisState <- function( x, ... )
   }
 
   cat( "\nCERAnalysisState\n" )
-  cat( "- Looks completed:", x$completed_looks, "of 2\n" )
+  cat( "- Looks completed:", x$completed_looks, "of",
+       paste0( length( x$info_frac ), "\n" ) )
   cat( "- Active hypotheses:",
        if( length( x$active_hypotheses ) == 0 ) "none" else
          paste( x$active_hypotheses, collapse = ", " ), "\n" )
@@ -46,7 +47,10 @@ print.CERAnalysisState <- function( x, ... )
     print( x$allocation$cumulative )
     cat( "\nPlanned stopping boundary:\n" )
     print( x$planned_boundary$PlanBdryTable$Stage1_Boundary )
-    print( x$planned_boundary$PlanBdryTable$Stage2_Boundary )
+    if( !is.null( x$planned_boundary$PlanBdryTable$Stage2_Boundary ) )
+    {
+      print( x$planned_boundary$PlanBdryTable$Stage2_Boundary )
+    }
   } else if( isTRUE( x$trial_completed ) )
   {
     cat( "- Status:", x$completion_reason, "\n" )
@@ -57,15 +61,17 @@ print.CERAnalysisState <- function( x, ... )
 
   if( x$completed_looks == 1L && !is.null( x$results$stage1 ) )
   {
-    # Look 1 exposes the raw p-values and the structured CER/PCER summary
-    # that informs any subsequent adaptation.
+    # CER/PCER is available only when a later look is planned.
     cat("\n Stage 1 raw p-values:\n")
     print(x$p_stage1)
     cat("\nStage 1 primary decisions:\n")
     print(x$results$stage1$primary_rejection)
 
-    cat("\nCER/PCER table:")
-    print(x$results$stage1$cer_pcer$table)
+    if( !is.null( x$results$stage1$cer_pcer ) )
+    {
+      cat("\nCER/PCER table:")
+      print(x$results$stage1$cer_pcer$table)
+    }
   }
   if( x$completed_looks > 1L && !is.null( x$results$stage2 ) )
   {

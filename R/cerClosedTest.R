@@ -46,9 +46,12 @@ getRejStatus <- function(pValues, IntTestDF, Stage1RejStatus = NULL) {
   RejStatus
 }
 
-# Closed Test
-closedTest <- function(WH, boundary, pValues, Stage1RejStatus = NULL) {
-  AnalysisTable <- data.frame(WH[, 1:(ncol(WH) / 2)],
+# Apply closed testing to intersection weights `WH`, local `boundary`, raw
+# `pValues`, and prior rejection status. `bPreserveDimensions` retains a single
+# hypothesis column. Return intersection and elementary rejection tables.
+closedTest <- function(WH, boundary, pValues, Stage1RejStatus = NULL,
+                       bPreserveDimensions = FALSE) {
+  AnalysisTable <- data.frame(WH[, 1:(ncol(WH) / 2), drop = !bPreserveDimensions],
     "Rejected" = checkRejection(
       pValues = pValues,
       boundary = boundary
@@ -62,8 +65,8 @@ closedTest <- function(WH, boundary, pValues, Stage1RejStatus = NULL) {
     Stage1RejStatus = Stage1RejStatus
   )
 
-  list(
+  return(list(
     "IntersectHypoTest" = AnalysisTable,
     "PrimaryHypoTest" = FinalAnalysis
-  )
+  ))
 }
