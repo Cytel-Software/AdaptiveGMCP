@@ -158,3 +158,30 @@ look2_analysis <- AnalyzeLookCER( look1_analysis,
 cat("\nLook 2 output:")
 print(look2_analysis)
 #####################################################################
+
+# EXAMPLE 6: Single-look fixed-sample analysis #########################
+cDesign <- SetupAnalysisCER(
+  nArms = 3, nEps = 1, nSampleSize = 300,
+  lEpTypes = list( EP1 = "Continuous" ),
+  lSigma = list( EP1 = c( 1, 1, 1 ) ), bCommonStdDev = TRUE,
+  lCtrlProps = list( EP1 = NA ), vAllocRatios = c( 1, 1, 1 ),
+  vWeights = c( 0.5, 0.5 ),
+  mGMatrix = matrix( c( 0, 1, 1, 0 ), nrow = 2, byrow = TRUE ),
+  strTestType = "Parametric", dAlpha = 0.025,
+  vInfoFracts = c( 1 ), bPlotGraphs = FALSE
+)
+
+cat( "\nFixed-sample design:\n" )
+print( cDesign )
+
+cSingleLookAnalysis <- AnalyzeLookCER(
+  cDesign, vRawPVals = c( H1 = 0.001, H2 = 0.2 )
+)
+
+cat( "\nSingle-look output:\n" )
+print( cSingleLookAnalysis )
+cat( "\nIntersection rejection decisions:\n" )
+print( cSingleLookAnalysis$results$stage1$intersection_rejection )
+cat( "\nElementary rejection decisions:\n" )
+print( cSingleLookAnalysis$current_rejection )
+#####################################################################
