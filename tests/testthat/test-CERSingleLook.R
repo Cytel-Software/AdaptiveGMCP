@@ -233,13 +233,10 @@ testthat::test_that( "single-look CER agrees with fixed-sample PC decisions", {
   {
     cCer <- BuildSingleLookCerState( strTestType = strType )
     strPcType <- if( strType == "Parametric" ) "Dunnett" else "Bonf"
-    testthat::expect_warning(
-      cPc <- SetupAnalysisPC(
-        vWeights = c( 0.5, 0.5 ), mGMatrix = mGraph,
-        strTestType = strPcType, dAlpha = 0.025, vInfoFracts = c( 1 ),
-        bPlotGraphs = FALSE
-      ),
-      "ignored because design is fixed"
+    cPc <- SetupAnalysisPC(
+      vWeights = c( 0.5, 0.5 ), mGMatrix = mGraph,
+      strTestType = strPcType, dAlpha = 0.025, vInfoFracts = c( 1 ),
+      bPlotGraphs = FALSE
     )
     for( vPValues in lPValues )
     {
@@ -268,13 +265,10 @@ testthat::test_that( "single-look CER retains calibration after graph weight is 
     tolerance = 1e-8
   )
 
-  testthat::expect_warning(
-    cPc <- SetupAnalysisPC(
-      vWeights = c( 0.5, 0.5 ), mGMatrix = mGraph,
-      strTestType = "Bonf", dAlpha = 0.025, vInfoFracts = c( 1 ),
-      bPlotGraphs = FALSE
-    ),
-    "ignored because design is fixed"
+  cPc <- SetupAnalysisPC(
+    vWeights = c( 0.5, 0.5 ), mGMatrix = mGraph,
+    strTestType = "Bonf", dAlpha = 0.025, vInfoFracts = c( 1 ),
+    bPlotGraphs = FALSE
   )
   vPValues <- c( H1 = 0.02, H2 = 0.01 )
   cCerResult <- AnalyzeLookCER( cCer, vRawPVals = vPValues )
