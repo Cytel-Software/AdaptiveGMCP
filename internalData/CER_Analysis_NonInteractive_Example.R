@@ -185,3 +185,30 @@ print( cSingleLookAnalysis$results$stage1$intersection_rejection )
 cat( "\nElementary rejection decisions:\n" )
 print( cSingleLookAnalysis$current_rejection )
 #####################################################################
+
+# EXAMPLE 7: Single-look fixed-sample analysis #########################
+cDesign <- SetupAnalysisCER(
+  nArms = 3, nEps = 2, nSampleSize = 300,
+  lEpTypes = list( EP1 = "Continuous", EP2 = "Continuous" ),
+  lSigma = list( EP1 = c( 1, 1, 1 ), EP2 = c( 1, 1, 1 ) ), bCommonStdDev = TRUE,
+  lCtrlProps = list( EP1 = NA, EP2 = NA ), vAllocRatios = c( 1, 1, 1 ),
+  vWeights = c( 0.5, 0.5, 0, 0 ),
+  mGMatrix = matrix( c( 0, 1/2, 1/2, 0, 1/2, 0, 0, 1/2, 0, 1, 0, 0, 1, 0, 0, 0 ), nrow = 4, byrow = TRUE ),
+  strTestType = "Parametric", dAlpha = 0.025,
+  vInfoFracts = c( 1 ), bPlotGraphs = FALSE
+)
+
+cat( "\nFixed-sample design:\n" )
+print( cDesign )
+
+cSingleLookAnalysis <- AnalyzeLookCER(
+  cDesign, vRawPVals = c( H1 = 0.001, H2 = 0.2, H3 = 0.002, H4 = 0.1 )
+)
+
+cat( "\nSingle-look output:\n" )
+print( cSingleLookAnalysis )
+cat( "\nIntersection rejection decisions:\n" )
+print( cSingleLookAnalysis$results$stage1$intersection_rejection )
+cat( "\nElementary rejection decisions:\n" )
+print( cSingleLookAnalysis$current_rejection )
+#####################################################################

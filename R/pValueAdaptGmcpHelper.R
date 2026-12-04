@@ -579,7 +579,22 @@ StopTrial <- function(mcpObj) {
 
 #---------------------- -
 # Combination of parametric and non-parametric test(one sided)
-comb.test <- function(p, cr, w, mvtnorm_algo) {
+# Purpose: Calculate an adjusted p-value using Formula 1 or Formula 2.
+# Parameters: p and w are p-values and weights; cr is their correlation matrix;
+# mvtnorm_algo selects the multivariate normal integration algorithm;
+# nFormula selects the formula.
+# Returns: A list containing the adjusted p-value and the adjustment method.
+comb.test <- function(p, cr, w, mvtnorm_algo, nFormula = 2) {
+  if (
+    length(nFormula) != 1L ||
+      !is.numeric(nFormula) ||
+      is.complex(nFormula) ||
+      is.na(nFormula) ||
+      !nFormula %in% c(1, 2)
+  ) {
+    stop("nFormula must be 1 (Formula 1) or 2 (Formula 2).", call. = FALSE)
+  }
+
   if (length(cr) > 1) {
     # We have stopped using conn.comp() in favor of clique.partition().
     # conn.comp() finds connected components in the correlation graph,
@@ -605,6 +620,12 @@ comb.test <- function(p, cr, w, mvtnorm_algo) {
     adjMethod <- "Bonferroni"
   }
 
+  # Formula 1 evaluates every partition group at the same global observed threshold.
+  dGlobalQ <- if (nFormula == 1) {
+    min(as.numeric(p) / as.numeric(w))
+  } else {
+    NA_real_
+  }
 
   e <- sapply(conn, function(edx) {
     ###############
@@ -612,7 +633,11 @@ comb.test <- function(p, cr, w, mvtnorm_algo) {
     ###############
     if (length(edx) > 1) # disjoint set with known distribution: Parametric One Sided Test
       {
-        q <- min(as.numeric(p[edx]) / as.numeric(w[edx]))
+        q <- if (nFormula == 1) {
+          dGlobalQ
+        } else {
+          min(as.numeric(p[edx]) / as.numeric(w[edx]))
+        }
         upper <- qnorm(1 - as.numeric(w[edx]) * q) # z-scale upper bound for right tailed tests
 
         # Use dimension-based algorithm selected in simMAMSMEP()
@@ -621,14 +646,28 @@ comb.test <- function(p, cr, w, mvtnorm_algo) {
         p_param <- (1 - mvtnorm::pmvnorm(
           lower = -Inf, upper = upper, corr = corr_mat, algorithm = mvtnorm_algo
         ))
-        return(min(1, p_param / sum(as.numeric(w[edx])))) # Partial Parametric
+        if (nFormula == 1) {
+          return(p_param)
+        } else {
+          return(min(1, p_param / sum(as.numeric(w[edx])))) # Partial Parametric
+        }
       } else { # disjoint set with unknown distribution: Non-Parametric One Sided Test
 
+      if (nFormula == 1) {
+        return(min(1, as.numeric(w[edx]) * dGlobalQ))
+      } 
+      
+      # Here nFormula is 2.
       return(min(1, min(1, as.numeric(p[edx]) / as.numeric(w[edx]))))
     }
   })
 
-  e <- min(e, 1)
+  # Formula 1 sums group probabilities; Formula 2 minimizes normalized group values.
+  if (nFormula == 1) {
+    e <- min(sum(e), 1)
+  } else {
+    e <- min(e, 1)
+  }
   list("AdjPvalue" = e, "adjMethod" = adjMethod)
 }
 #---------------------- -
