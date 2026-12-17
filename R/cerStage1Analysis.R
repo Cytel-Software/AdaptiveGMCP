@@ -4,41 +4,6 @@
 #
 # --------------------------------------------------------------------------------------------------
 
-# Compute allocation, covariance, and boundaries from the CER design arguments.
-# `compute_covariance` controls covariance calculation and
-# `bFixedSampleAnalysis` enables the non-interactive single-look path.
-# Return the planned allocation, covariance, and boundary objects.
-ComputeCERPlannedDesign <- function(
-    nEps, nLooks, nHypothesis, EpType, sigma, prop.ctr, allocRatio,
-    SampleSize, alpha, info_frac, typeOfDesign, deltaWT, deltaPT1, gammaA,
-    userAlphaSpending, test.type, HypoMap, CommonStdDev, WH, mvtnorm_algo,
-    compute_covariance = TRUE, bFixedSampleAnalysis = FALSE )
-{
-  lAllocation <- getPlanAllocatedSamples(
-    SS = SampleSize, allocRatio = allocRatio, info_frac = info_frac
-  )
-  dSigma <- if( isTRUE( compute_covariance ) ) getSigma(
-    SS_Cum = lAllocation$CumulativeSamples, EpType = EpType,
-    sigma = sigma, prop.ctr = prop.ctr, allocRatio = allocRatio,
-    CommonStdDev = CommonStdDev, info_frac = info_frac,
-    bPreserveDimensions = bFixedSampleAnalysis
-  ) else NA
-  lBoundary <- planBdryCER(
-    nHypothesis = nHypothesis, nEps = nEps, nLooks = nLooks,
-    alpha = alpha, info_frac = info_frac, typeOfDesign = typeOfDesign,
-    deltaWT = deltaWT, deltaPT1 = deltaPT1, gammaA = gammaA,
-    userAlphaSpending = userAlphaSpending, test.type = test.type,
-    Sigma = dSigma, WH = WH, HypoMap = HypoMap, Scale = "Score",
-    planSSCum = lAllocation$CumulativeSamples, mvtnorm_algo = mvtnorm_algo,
-    bFixedSampleAnalysis = bFixedSampleAnalysis
-  )
-  return( list(
-    allocation = lAllocation,
-    Sigma = dSigma,
-    plan_boundary = lBoundary
-  ) )
-}
-
 # Test stage-1 p-values using the CER design inputs and optional precomputed
 # `lPlannedDesign`. `bFixedSampleAnalysis` selects single-look dimension
 # handling. Return formatted tables and the structured stage-1 analysis.
