@@ -62,25 +62,43 @@ print.CERAnalysisState <- function( x, ... )
   if( x$completed_looks == 1L && !is.null( x$results$stage1 ) )
   {
     # CER/PCER is available only when a later look is planned.
-    cat("\n Stage 1 raw p-values:\n")
-    print(x$p_stage1)
-    cat("\nStage 1 primary decisions:\n")
-    print(x$results$stage1$primary_rejection)
+    # cat("\n Stage 1 raw p-values:\n")
+    # print(x$p_stage1)
+    # cat("\nStage 1 primary decisions:\n")
+    # print(x$results$stage1$primary_rejection)
 
-    if( !is.null( x$results$stage1$cer_pcer ) )
-    {
-      cat("\nCER/PCER table:")
-      print(x$results$stage1$cer_pcer$table)
-    }
+    # if( !is.null( x$results$stage1$cer_pcer ) )
+    # {
+    #   cat("\nCER/PCER table:")
+    #   print(x$results$stage1$cer_pcer$table)
+    # }
+    print(x$results$stage1$stage1_tables)
   }
   if( x$completed_looks > 1L && !is.null( x$results$stage2 ) )
   {
-    # At the final look, report the incremental p-values supplied for stage 2
-    # and the resulting primary decisions.
-    cat("\n Stage 2 raw p-values:\n")
-    print(x$incremental_stage2_pvalues)
-    cat("\nStage 2 primary decisions:\n")
-    print(x$results$stage2$primary_rejection)
+    # # At the final look, report the incremental p-values supplied for stage 2
+    # # and the resulting primary decisions.
+    # cat("\n Stage 2 raw p-values:\n")
+    # print(x$incremental_stage2_pvalues)
+    # cat("\nStage 2 primary decisions:\n")
+    # print(x$results$stage2$primary_rejection)
+    Stage2Tables <- if(is.null( x$results$stage2$adapt_test_tables ))
+    {
+      list(
+        "Test_Intersection_Hypothesis" = x$results$stage2$test_intersection_hypothesis,
+        "Final_Rejection_Status" = x$results$stage2$final_rejection_status
+      )
+    }
+    else
+    {
+      list(
+        "Adapt_Test_Tables" = x$results$stage2$adapt_test_tables,
+        "Test_Intersection_Hypothesis" = x$results$stage2$test_intersection_hypothesis,
+        "Final_Rejection_Status" = x$results$stage2$final_rejection_status
+      )
+    }
+
+    print(Stage2Tables)
   }
 
   return( invisible( x ) )

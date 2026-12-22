@@ -449,7 +449,8 @@
         planned_sample_allocation = stage1$Stage1Obj$AllocSampleSize,
         covariance = stage1$Stage1Obj$Sigma,
         planned_boundary = stage1$Stage1Obj$plan_Bdry,
-        cer_pcer = cer_result
+        cer_pcer = cer_result,
+        stage1_tables = stage1$Stage1Tables
       )
     ),
     trial_completed = length( vActive ) == 0L || length( design$info_frac ) == 1L,
@@ -702,6 +703,7 @@ AnalyzeLookCER <- function(
   }
   if( cState$completed_looks == 0L )
   {
+    # Look 1 analysis ##################################################################
     # Look 1 computes the planned stage-1 test and advances the initial state.
     if( !is.null( nLook ) && ( length( nLook ) != 1L || nLook != 1L ) )
     {
@@ -776,6 +778,7 @@ AnalyzeLookCER <- function(
     return( cState )
   }
 
+  # Look 2 analysis ##################################################################
   # Look 2 resumes the saved state and applies optional adaptations in order.
   if( cState$completed_looks != 1L )
   {
@@ -991,6 +994,34 @@ AnalyzeLookCER <- function(
   cState$adaptation <- mcpObj$AdaptObj
   cState$incremental_stage2_pvalues <- mcpObj$p_raw
   cState$cumulative_stage2_pvalues <- dCumulative
+
+  ######################################
+  # Constructing the required output tables
+  intHypTab <- lStage2$IntersectHypoTest
+  HypoTab <- intHypTab[, grep("H", names(intHypTab))]
+  InterHyp <- apply(HypoTab, 1, function(h) {
+    paste(names(HypoTab)[which(h == 1)], collapse = ",")
+  })
+
+  intRejStat <- sapply(intHypTab$Rejected, function(x) {
+    ifelse(x, "Rejected", "Not_Rejected")
+  })
+  IntersectHypoTest <- knitr::kable(data.frame(
+    "Hypotheses" = InterHyp,
+    "Status" = intRejStat,
+    row.names = NULL
+  ), align = "c")
+
+  rejTab <- lStage2$PrimaryHypoTest
+  FinRejStat <- sapply(rejTab, function(x) {
+    ifelse(x, "Rejected", "Not_Rejected")
+  })
+  FinalRejTab <- knitr::kable(data.frame(
+    "Hypotheses" = names(rejTab),
+    "Status" = FinRejStat, row.names = NULL
+  ), align = "c")
+  ######################################
+
   cState$results$stage2 <- list(
     primary_rejection = lStage2$PrimaryHypoTest,
     intersection_rejection = lStage2$IntersectHypoTest,
@@ -998,7 +1029,10 @@ AnalyzeLookCER <- function(
     cumulative_pvalues = dCumulative,
     boundary = mStage2Boundary,
     adapted_sample_allocation = mcpObj$Stage2AllocSampleSize,
-    adapted_covariance = dAdaptedCovariance
+    adapted_covariance = dAdaptedCovariance,
+    adapt_test_tables = if (bAdapted) mcpObj$AdaptObj$Stage2Tables else NULL,
+    test_intersection_hypothesis = IntersectHypoTest,
+    final_rejection_status = FinalRejTab
   )
   cState$trial_completed <- TRUE
   cState$completion_reason <- if( length( vActive ) == 0L )
