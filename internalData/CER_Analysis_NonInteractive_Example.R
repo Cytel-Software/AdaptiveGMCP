@@ -112,13 +112,13 @@ cat("\nDesign:")
 print(design)
 
 look1_analysis <- AnalyzeLookCER( design,
-  vRawPVals = c( H1 = .15, H2 = .25, H3 = .10, H4 = .20 ) )
+  vRawPVals = c( H1 = .015, H2 = .25, H3 = .010, H4 = .20 ) )
 
 cat("\nLook 1 output:")
 print(look1_analysis)
 
 look2_analysis <- AnalyzeLookCER( look1_analysis,
-  vRawPVals = c( H1 = .05, H2 = .10, H3 = .03, H4 = .12 ) )
+  vRawPVals = c( H1 = .05, H2 = .10, H3 = .003, H4 = .12 ) )
   
 cat("\nLook 2 output:")
 print(look2_analysis)
@@ -135,7 +135,7 @@ design <- SetupAnalysisCER(
   bCommonStdDev = FALSE, lCtrlProps = list( EP1 = NA, EP2 = NA ),
   vAllocRatios = c( 1, 1, 1 ), vWeights = c( .5, .5, 0, 0 ), mGMatrix = mGraph,
   strTestType = "Parametric", dAlpha = .025, vInfoFracts = c( .5, 1 ),
-  strDesignType = "asOF", bPlotGraphs = FALSE
+  strDesignType = "asOF", bPlotGraphs = TRUE
 )
 
 cat("\nDesign:")
@@ -168,7 +168,7 @@ cDesign <- SetupAnalysisCER(
   vWeights = c( 0.5, 0.5 ),
   mGMatrix = matrix( c( 0, 1, 1, 0 ), nrow = 2, byrow = TRUE ),
   strTestType = "Parametric", dAlpha = 0.025,
-  vInfoFracts = c( 1 ), bPlotGraphs = FALSE
+  vInfoFracts = c( 1 ), bPlotGraphs = TRUE
 )
 
 cat( "\nFixed-sample design:\n" )
@@ -176,6 +176,61 @@ print( cDesign )
 
 cSingleLookAnalysis <- AnalyzeLookCER(
   cDesign, vRawPVals = c( H1 = 0.001, H2 = 0.2 )
+)
+
+cat( "\nSingle-look output:\n" )
+print( cSingleLookAnalysis )
+cat( "\nIntersection rejection decisions:\n" )
+print( cSingleLookAnalysis$results$stage1$intersection_rejection )
+cat( "\nElementary rejection decisions:\n" )
+print( cSingleLookAnalysis$current_rejection )
+#####################################################################
+
+# EXAMPLE 7: Single-look fixed-sample analysis #########################
+cDesign <- SetupAnalysisCER(
+  nArms = 2, nEps = 1, nSampleSize = 300,
+  lEpTypes = list( EP1 = "Continuous" ),
+  lSigma = list( EP1 = c( 1, 1 ) ), bCommonStdDev = TRUE,
+  lCtrlProps = list( EP1 = NA ), vAllocRatios = c( 1, 1 ),
+  vWeights = c( 1 ),
+  mGMatrix = matrix( c( 0 ), nrow = 1, byrow = TRUE ),
+  strTestType = "Parametric", dAlpha = 0.025,
+  vInfoFracts = c( 1 ), bPlotGraphs = FALSE
+)
+
+cat( "\nFixed-sample design:\n" )
+print( cDesign )
+
+cSingleLookAnalysis <- AnalyzeLookCER(
+  cDesign, vRawPVals = c( H1 = 0.001 )
+)
+
+cat( "\nSingle-look output:\n" )
+print( cSingleLookAnalysis )
+cat( "\nIntersection rejection decisions:\n" )
+print( cSingleLookAnalysis$results$stage1$intersection_rejection )
+cat( "\nElementary rejection decisions:\n" )
+print( cSingleLookAnalysis$current_rejection )
+#####################################################################
+
+# EXAMPLE 8: Single-look, 2 endpoints, fixed-sample analysis #########################
+cDesign <- SetupAnalysisCER(
+  nArms = 3, nEps = 2, nSampleSize = 300,
+  lEpTypes = list( EP1 = "Continuous", EP2 = "Continuous" ),
+  lSigma = list( EP1 = c( 1, 1, 1 ), EP2 = c( 1, 1, 1 ) ), bCommonStdDev = TRUE,
+  lCtrlProps = list( EP1 = NA, EP2 = NA ), vAllocRatios = c( 1, 1, 1 ),
+  vWeights = c( 0.5, 0.5, 0, 0),
+  mGMatrix = matrix( c( 0, 0.5, 0.5, 0, 0.5, 0, 0, 0.5, 0, 1, 0, 0, 1, 0, 0, 0 ), nrow = 4, byrow = TRUE ),
+  strTestType = "Parametric", dAlpha = 0.025,
+  vInfoFracts = c( 1 ), bPlotGraphs = TRUE
+)
+
+cat( "\nFixed-sample design:\n" )
+print( cDesign )
+print(cDesign$planned_graphs$IntersectionWeights)
+
+cSingleLookAnalysis <- AnalyzeLookCER(
+  cDesign, vRawPVals = c( H1 = 0.001, H2 = 0.2, H3 = 0.1, H4 = 0.05 )
 )
 
 cat( "\nSingle-look output:\n" )

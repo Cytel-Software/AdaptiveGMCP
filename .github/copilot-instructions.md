@@ -33,6 +33,7 @@ When creating, updating, or reviewing issues and epics, follow [instructions/iss
 
 ## Agent Tips
 - Preserve exported signatures and documented defaults; they are referenced by examples in [internalData](../internalData).
+- In VS Code Copilot chat responses, use `$...$` for inline math and `$$...$$` for display math. Avoid `\(...\)` and `\[...\]`, which may not render correctly.
 
 ## Style Guide
 - Always follow the R style guide described in [instructions/r_coding_conventions.instructions.md](instructions/r_coding_conventions.instructions.md) while generating new code or refactoring / changing existing code for any purpose. This includes naming conventions, indentation, and commenting practices to maintain consistency across the codebase.
