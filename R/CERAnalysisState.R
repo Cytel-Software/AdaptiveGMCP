@@ -64,7 +64,7 @@ print.CERAnalysisState <- function( x, ... )
     # CER/PCER is available only when a later look is planned.
     # cat("\n Stage 1 raw p-values:\n")
     # print(x$p_stage1)
-    # cat("\nStage 1 primary decisions:\n")
+    cat("\nStage 1 primary decisions:\n")
     # print(x$results$stage1$primary_rejection)
 
     # if( !is.null( x$results$stage1$cer_pcer ) )

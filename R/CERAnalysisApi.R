@@ -998,7 +998,7 @@ AnalyzeLookCER <- function(
   ######################################
   # Constructing the required output tables
   intHypTab <- lStage2$IntersectHypoTest
-  HypoTab <- intHypTab[, grep("H", names(intHypTab))]
+  HypoTab <- intHypTab[ , grep( "H", names( intHypTab ) ), drop = FALSE ]
   InterHyp <- apply(HypoTab, 1, function(h) {
     paste(names(HypoTab)[which(h == 1)], collapse = ",")
   })
