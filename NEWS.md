@@ -16,6 +16,8 @@
   conditional error and second-look adaptation results are not calculated.
   Existing CER intersection calibration is retained, including when graph
   weights are lost.
+* Improved non-interactive CER analysis output format to match the interactive
+  CER analysis output format.
 
 ## Corrections
 
