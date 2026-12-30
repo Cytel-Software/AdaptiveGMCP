@@ -19,20 +19,40 @@
 
 # Validate the complete set of inputs required to construct a CER design.
 # Parameters are the design dimensions, endpoint inputs, graph inputs, testing
-# settings, information fractions, spending settings, and optional user
-# spending vector. Return invisibly after checking all domains and restrictions
-# so downstream planning helpers can assume consistent inputs.
+# settings, information fractions, spending settings, optional PE sample sizes,
+# and flags for omitted PE graph defaults. Return invisibly after validation.
 .cer_validate_design_inputs <- function(
     nArms, nEps, SampleSize, EpType, sigma, CommonStdDev, prop.ctr, allocRatio,
     WI, G, test.type, alpha, info_frac, typeOfDesign,
-    deltaWT, deltaPT1, gammaA, userAlphaSpending )
+    deltaWT, deltaPT1, gammaA, userAlphaSpending, bIsPE = FALSE,
+    vFullPopulationSampleSizes = NULL, vSubpopulationSampleSizes = NULL,
+    bDefaultPEWeights = FALSE, bDefaultPEGraph = FALSE )
 {
   nArms <- .cer_validate_scalar_integer( nArms, "nArms", 2L )
   nEps <- .cer_validate_scalar_integer( nEps, "nEps", 1L )
-  nHypothesis <- nEps * ( nArms - 1L )
+  nHypothesis <- nEps * ( nArms - 1L ) * if( bIsPE ) 2L else 1L
 
-  if( length( SampleSize ) != 1L || !is.numeric( SampleSize ) ||
-      is.na( SampleSize ) || !is.finite( SampleSize ) || SampleSize <= 0 )
+  if( xor( is.null( vFullPopulationSampleSizes ), is.null( vSubpopulationSampleSizes ) ) )
+  {
+    stop( "Both full-population and subgroup sample-size vectors must be supplied or omitted together." )
+  }
+  if( bIsPE )
+  {
+    ValidatePESampleSizes(
+      vFullPopulationSampleSizes, vSubpopulationSampleSizes
+    )
+    if( length( vFullPopulationSampleSizes ) != nArms )
+    {
+      stop( "PE sample-size vectors must contain nArms values." )
+    }
+    if( any( vSubpopulationSampleSizes >= vFullPopulationSampleSizes ) )
+    {
+      stop( "Subgroup sample sizes must be strictly less than full-population sample sizes." )
+    }
+  }
+
+  if( !bIsPE && ( length( SampleSize ) != 1L || !is.numeric( SampleSize ) ||
+      is.na( SampleSize ) || !is.finite( SampleSize ) || SampleSize <= 0 ) )
   {
     stop( "SampleSize must be a single finite positive number." )
   }
@@ -42,19 +62,22 @@
   {
     stop( "EpType must be a list of Continuous or Binary endpoints." )
   }
-  if( !is.list( sigma ) || length( sigma ) != nEps )
+  if( any( unlist( EpType ) == "Continuous" ) &&
+      ( !is.list( sigma ) || length( sigma ) != nEps ) )
   {
     stop( "sigma must be a list with one entry per endpoint." )
-  }
-  if( !is.list( prop.ctr ) || length( prop.ctr ) != nEps )
-  {
-    stop( "prop.ctr must be a list with one entry per endpoint." )
   }
   if( length( CommonStdDev ) != 1L || !is.logical( CommonStdDev ) ||
       is.na( CommonStdDev ) )
   {
     stop( "CommonStdDev must be a single logical value." )
   }
+  if( any( unlist( EpType ) == "Binary" ) &&
+      ( !is.list( prop.ctr ) || length( prop.ctr ) != nEps ) )
+  {
+    stop( "prop.ctr must be a list with one entry per endpoint." )
+  }
+
   # Endpoint-specific checks differ because continuous endpoints use sigma,
   # whereas binary endpoints use the control response proportion.
   for( iEndpoint in seq_len( nEps ) )
@@ -77,24 +100,32 @@
       }
     }
   }
-  if( length( allocRatio ) != nArms || !is.numeric( allocRatio ) ||
+  if( !bIsPE && ( length( allocRatio ) != nArms || !is.numeric( allocRatio ) ||
       anyNA( allocRatio ) || any( !is.finite( allocRatio ) ) ||
-      any( allocRatio <= 0 ) )
+      any( allocRatio <= 0 ) ) )
   {
     stop( "allocRatio must contain nArms finite positive values." )
   }
-  if( !is.numeric( WI ) || length( WI ) != nHypothesis || anyNA( WI ) ||
-      any( !is.finite( WI ) ) || any( WI < 0 ) || sum( WI ) > 1 + 1e-8 )
+  if( !bDefaultPEWeights && ( !is.numeric( WI ) || length( WI ) != nHypothesis ||
+      anyNA( WI ) || any( !is.finite( WI ) ) || any( WI < 0 ) ||
+      sum( WI ) > 1 + 1e-8 ) )
   {
-    stop( "WI must contain non-negative finite weights summing to at most 1." )
+    stop( sprintf(
+      "WI must contain %d non-negative finite weights summing to at most 1.",
+      nHypothesis
+    ) )
   }
-  if( !is.matrix( G ) || !is.numeric( G ) ||
+  if( !bDefaultPEGraph && ( !is.matrix( G ) || !is.numeric( G ) ||
       !all( dim( G ) == c( nHypothesis, nHypothesis ) ) ||
-      anyNA( G ) || any( !is.finite( G ) ) || any( G < 0 ) )
+      anyNA( G ) || any( !is.finite( G ) ) || any( G < 0 ) ) )
   {
-    stop( "G must be a finite non-negative square transition matrix matching WI." )
+    stop( sprintf(
+      "G must be a numeric matrix of size %dx%d matching WI, with non-negative finite entries.",
+      nHypothesis, nHypothesis
+    ) )
   }
-  if( any( diag( G ) != 0 ) || any( rowSums( G ) > 1 + 1e-8 ) )
+  if( !bDefaultPEGraph &&
+      ( any( diag( G ) != 0 ) || any( rowSums( G ) > 1 + 1e-8 ) ) )
   {
     stop( "G must have zero diagonal and row sums no greater than 1." )
   }
@@ -350,7 +381,7 @@
 }
 
 # Initialize the analysis fields that accompany the planned design metadata.
-# Return the complete initial CERAnalysisState used for graphing and look 1.
+# Return the initial CERAnalysisState used for graphing and, when planned, look 1.
 .cer_initial_state <- function( design )
 {
   vHypotheses <- design$hypothesis_names
@@ -358,6 +389,8 @@
   names( vFlags ) <- vHypotheses
   vPValues <- rep( NA_real_, length( vHypotheses ) )
   names( vPValues ) <- vHypotheses
+  lPlannedAllocation <- if( is.null( design$allocation ) ) NULL else
+    design$allocation$cumulative
   return( new_cer_analysis_state( c(
     design,
     list(
@@ -380,9 +413,9 @@
       p_stage1 = vPValues,
       incremental_stage2_pvalues = NULL,
       cumulative_stage2_pvalues = NULL,
-      planned_sample_allocation = design$allocation$cumulative,
+      planned_sample_allocation = lPlannedAllocation,
       adapted_sample_allocation = if( length( design$info_frac ) == 1L )
-        NULL else design$allocation$cumulative,
+        NULL else lPlannedAllocation,
       adapted_alloc_ratio = if( length( design$info_frac ) == 1L )
         NULL else design$allocRatio,
       adapted_covariance = NULL,
@@ -479,8 +512,9 @@
 
 #' Set up a one- or two-look CER analysis state
 #'
-#' `SetupAnalysisCER()` normalizes all planning inputs and computes the planned
-#' allocation, covariance, graph intersections, and CER boundaries. It returns
+#' For non-PE designs, `SetupAnalysisCER()` normalizes all planning inputs and
+#' computes the planned allocation, covariance, graph intersections, and CER
+#' boundaries. It returns
 #' the initial state used by `AnalyzeLookCER()` and `PlotGraphCER()`. For a
 #' one-look design the full type-I error is used at the only look; no
 #' conditional error or second-look adaptation is calculated. As in the
@@ -489,19 +523,31 @@
 #' than one. Its decisions can therefore differ from PC when graph weight is
 #' lost.
 #'
+#' Population-enrichment setup is under development. When both PE sample-size
+#' vectors are supplied, setup warns and returns an incomplete state containing
+#' the hypothesis map and graph, but no planned allocation, covariance, or
+#' boundaries. `AnalyzeLookCER()` cannot analyze this state.
+#'
 #' @param nArms Number of arms including control.
 #' @param nEps Number of endpoints.
-#' @param nSampleSize Planned total sample size.
+#' @param nSampleSize Planned total sample size. Ignored for PE setup.
 #' @param lEpTypes Endpoint-type list containing `"Continuous"` or `"Binary"`.
 #'   Unnamed entries are assigned endpoint names automatically.
-#' @param lSigma Endpoint-specific arm standard deviations. Values are ordered
-#'   control, treatment 1, treatment 2, and so on.
+#' @param lSigma Endpoint-specific arm standard deviations. For a design with
+#'   at least one continuous endpoint, supply one list entry per endpoint;
+#'   continuous entries contain values ordered control, treatment 1, treatment
+#'   2, and so on. Binary entries may be `NA`. Ignored for binary-only designs.
 #' @param bCommonStdDev Whether treatment standard deviations equal control.
-#' @param lCtrlProps Endpoint-specific binary control arm proportions.
+#' @param lCtrlProps Endpoint-specific binary control arm proportions. For a
+#'   design with at least one binary endpoint, supply one list entry per
+#'   endpoint; continuous entries may be `NA`. Ignored for continuous-only
+#'   designs.
 #' @param vAllocRatios Arm allocation ratios, control first, followed by
-#'   treatment 1, treatment 2, and so on.
-#' @param vWeights Initial graph weights.
-#' @param mGMatrix Initial graph transition matrix.
+#'   treatment 1, treatment 2, and so on. Ignored for PE setup.
+#' @param vWeights Initial graph weights. If omitted, equal weights are assigned
+#'   across all hypotheses in the selected mode.
+#' @param mGMatrix Initial graph transition matrix. If omitted, a zero matrix is
+#'   created with dimensions matching the selected mode.
 #' @param strTestType CER test type: `"Parametric"`, `"Non-Parametric"`, or
 #'   `"Partly-Parametric"`.
 #' @param dAlpha One-sided type-I error rate.
@@ -515,6 +561,14 @@
 #'   in a two-look design. Ignored for one look. Supplying any non-default
 #'   sequential-design or spending parameter for one look produces a warning.
 #' @param bPlotGraphs If `TRUE`, plot the initial graph.
+#' @param vFullPopulationSampleSizes,vSubpopulationSampleSizes Optional planned
+#'   final cumulative sample-size vectors for the full population and nested
+#'   subgroup, respectively. Supply both or neither. Each must contain `nArms`
+#'   finite positive values in control-first arm order; subgroup sizes must be
+#'   strictly smaller than full-population sizes in each arm. The same per-arm
+#'   sample sizes apply across endpoints, and endpoint parameters apply to both
+#'   populations; see [CalculatePECorrelationMatrix()] for model assumptions.
+#'   Hypotheses are ordered by population (full first), endpoint, then treatment.
 #' @return An initial `CERAnalysisState` object.
 #' @export
 SetupAnalysisCER <- function(
@@ -536,17 +590,41 @@ SetupAnalysisCER <- function(
     dDeltaPT1 = 0,
     dGammaA = 2,
     vUserAlphaSpending = NULL,
-    bPlotGraphs = FALSE )
+    bPlotGraphs = FALSE,
+    vFullPopulationSampleSizes = NULL,
+    vSubpopulationSampleSizes = NULL )
 {
+  bIsPE <- !is.null( vFullPopulationSampleSizes ) ||
+    !is.null( vSubpopulationSampleSizes )
+  bDefaultPEWeights <- bIsPE && missing( vWeights )
+  bDefaultPEGraph <- bIsPE && missing( mGMatrix )
   .cer_validate_design_inputs(
-    nArms = nArms, nEps = nEps, SampleSize = nSampleSize,
+    nArms = nArms, nEps = nEps,
+    SampleSize = if( bIsPE ) NULL else nSampleSize,
     EpType = lEpTypes, sigma = lSigma, CommonStdDev = bCommonStdDev,
     prop.ctr = lCtrlProps,
-    allocRatio = vAllocRatios, WI = vWeights, G = mGMatrix, test.type = strTestType,
+    allocRatio = if( bIsPE ) NULL else vAllocRatios,
+    WI = if( bDefaultPEWeights ) NULL else vWeights,
+    G = if( bDefaultPEGraph ) NULL else mGMatrix, test.type = strTestType,
     alpha = dAlpha, info_frac = vInfoFracts, typeOfDesign = strDesignType,
     deltaWT = dDeltaWT, deltaPT1 = dDeltaPT1, gammaA = dGammaA,
-    userAlphaSpending = vUserAlphaSpending
+    userAlphaSpending = vUserAlphaSpending, bIsPE = bIsPE,
+    vFullPopulationSampleSizes = vFullPopulationSampleSizes,
+    vSubpopulationSampleSizes = vSubpopulationSampleSizes,
+    bDefaultPEWeights = bDefaultPEWeights, bDefaultPEGraph = bDefaultPEGraph
   )
+  if( bDefaultPEWeights || bDefaultPEGraph )
+  {
+    nHypothesis <- 2L * nEps * ( nArms - 1L )
+    if( bDefaultPEWeights )
+    {
+      vWeights <- rep( 1 / nHypothesis, nHypothesis )
+    }
+    if( bDefaultPEGraph )
+    {
+      mGMatrix <- matrix( 0, nrow = nHypothesis, ncol = nHypothesis )
+    }
+  }
 
   nLooks <- length( vInfoFracts )
   if( nLooks == 1L )
@@ -586,25 +664,37 @@ SetupAnalysisCER <- function(
   # planning routines.
   nArms <- as.integer( nArms )
   nEps <- as.integer( nEps )
-  nHypothesis <- nEps * ( nArms - 1L )
+  if( !any( unlist( lEpTypes ) == "Continuous" ) )
+  {
+    lSigma <- rep( list( NA_real_ ), nEps )
+  }
+  if( !any( unlist( lEpTypes ) == "Binary" ) )
+  {
+    lCtrlProps <- rep( list( NA_real_ ), nEps )
+  }
+  nHypothesis <- nEps * ( nArms - 1L ) * if( bIsPE ) 2L else 1L
   vHypotheses <- paste0( "H", seq_len( nHypothesis ) )
   names( lEpTypes ) <- if( is.null( names( lEpTypes ) ) ) paste0( "EP", seq_len( nEps ) ) else names( lEpTypes )
   names( lSigma ) <- names( lEpTypes )
   names( lCtrlProps ) <- names( lEpTypes )
   vArmNames <- c( "Control", paste0( "Treatment", seq_len( nArms - 1L ) ) )
-  names( vAllocRatios ) <- vArmNames
+  if( !bIsPE )
+  {
+    names( vAllocRatios ) <- vArmNames
+  }
   for( iEndpoint in seq_len( nEps ) )
   {
     names( lSigma[[ iEndpoint ]] ) <- vArmNames[ seq_along( lSigma[[ iEndpoint ]] ) ]
   }
-  mHypoMap <- getHypoMap2( "MAMSMEP", nHypothesis, nEps, nArms, lEpTypes )
+  mHypoMap <- if( bIsPE ) GetPECERHypoMap( nArms, nEps, lEpTypes ) else
+    getHypoMap2( "MAMSMEP", nHypothesis, nEps, nArms, lEpTypes )
   lGraphs <- genWeights(
     w = vWeights, g = mGMatrix, HypothesisName = vHypotheses,
     bPreserveDimensions = nLooks == 1L
   )
   nMvtDimension <- nHypothesis
   mvtnorm_algo <- chooseMVTAlgo( nMvtDimension )
-  lPlanned <- ComputeCERPlannedDesign(
+  lPlanned <- if( bIsPE ) NULL else ComputeCERPlannedDesign(
     nEps = nEps, nLooks = nLooks, nHypothesis = nHypothesis,
     EpType = lEpTypes, sigma = lSigma, prop.ctr = lCtrlProps,
     allocRatio = vAllocRatios, SampleSize = nSampleSize, alpha = dAlpha,
@@ -615,22 +705,35 @@ SetupAnalysisCER <- function(
     WH = lGraphs$IntersectionWeights, mvtnorm_algo = mvtnorm_algo,
     bFixedSampleAnalysis = nLooks == 1L
   )
-  lAllocation <- lPlanned$allocation
-  dSigma <- lPlanned$Sigma
-  lPlanBoundary <- lPlanned$plan_boundary
+  if( is.null( lPlanned ) )
+  {
+    lAllocation <- NULL
+    dSigma <- NULL
+    lPlanBoundary <- NULL
+  } else
+  {
+    lAllocation <- lPlanned$allocation
+    dSigma <- lPlanned$Sigma
+    lPlanBoundary <- lPlanned$plan_boundary
+  }
+  lIncrementalAllocation <- if( is.null( lAllocation ) ) NULL else
+    lAllocation$IncrementalSamples
 
   # Store normalized inputs and derived planning objects in the evolving
   # analysis state so every subsequent operation uses this single object.
   design <- list(
+    bIsPE = bIsPE,
     nArms = nArms,
     nEps = nEps,
     nLooks = nLooks,
-    SampleSize = nSampleSize,
+    SampleSize = if( bIsPE ) NULL else nSampleSize,
     EpType = lEpTypes,
     sigma = lSigma,
     CommonStdDev = isTRUE( bCommonStdDev ),
     prop.ctr = lCtrlProps,
-    allocRatio = vAllocRatios,
+    allocRatio = if( bIsPE ) NULL else vAllocRatios,
+    vFullPopulationSampleSizes = if( bIsPE ) vFullPopulationSampleSizes else NULL,
+    vSubpopulationSampleSizes = if( bIsPE ) vSubpopulationSampleSizes else NULL,
     WI = vWeights,
     G = mGMatrix,
     test.type = strTestType,
@@ -646,11 +749,11 @@ SetupAnalysisCER <- function(
     planned_graphs = lGraphs,
     planned_intersection_weights = lGraphs$IntersectionWeights,
     HypoMap = mHypoMap,
-    allocation = list(
+    allocation = if( is.null( lAllocation ) ) NULL else list(
       cumulative = lAllocation$CumulativeSamples,
       incremental = lAllocation$IncrementalSamples
     ),
-    planned_incremental_sample_allocation = lAllocation$IncrementalSamples,
+    planned_incremental_sample_allocation = lIncrementalAllocation,
     Sigma = dSigma,
     planned_covariance = dSigma,
     plan_boundary = lPlanBoundary,
@@ -661,6 +764,14 @@ SetupAnalysisCER <- function(
   )
   cState <- .cer_initial_state( design )
 
+  if( bIsPE )
+  {
+    warning(
+      "PE CER planning is incomplete: no allocation, covariance, or boundaries ",
+      "were calculated; this state cannot be analyzed.",
+      call. = FALSE
+    )
+  }
   if( isTRUE( bPlotGraphs ) )
   {
     PlotGraphCER( cState )
@@ -677,6 +788,7 @@ SetupAnalysisCER <- function(
 #' look 1 and does not calculate CER/PCER. Look-2 adaptation arguments
 #' supplied at look 1 are ignored with warnings. No console input or output
 #' is used.
+#' Population-enrichment setup states cannot yet be analyzed.
 #'
 #' @param cState A `CERAnalysisState` returned by `SetupAnalysisCER()` or a
 #'   preceding `AnalyzeLookCER()` call.
@@ -700,6 +812,10 @@ AnalyzeLookCER <- function(
   if( !inherits( cState, "CERAnalysisState" ) )
   {
     stop( "state must be a CERAnalysisState object." )
+  }
+  if( isTRUE( cState$bIsPE ) )
+  {
+    stop( "PE CER planning is incomplete; analysis is not available.", call. = FALSE )
   }
   if( cState$completed_looks == 0L )
   {

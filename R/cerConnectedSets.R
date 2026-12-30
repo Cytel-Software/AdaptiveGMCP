@@ -77,6 +77,23 @@ getHypoMap2 <- function(des.type, nHypothesis, nEps, nArms, lEpType) {
   HypoMap
 }
 
+# Build the PE hypothesis map from arm count, endpoint count, and endpoint types.
+# Return full-population rows followed by subgroup rows in calculator order.
+GetPECERHypoMap <- function( nArms, nEps, lEpTypes )
+{
+  nPopulationHypotheses <- nEps * ( nArms - 1L )
+  dfPopulation <- getHypoMap2(
+    "MAMSMEP", nPopulationHypotheses, nEps, nArms, lEpTypes
+  )
+  dfHypoMap <- rbind( dfPopulation, dfPopulation )
+  rownames( dfHypoMap ) <- NULL
+  dfHypoMap$Hypothesis <- paste0( "H", seq_len( 2L * nPopulationHypotheses ) )
+  dfHypoMap$Population <- rep(
+    c( "Full", "Subpopulation" ), each = nPopulationHypotheses
+  )
+  return( dfHypoMap )
+}
+
 
 
 #-------------- -

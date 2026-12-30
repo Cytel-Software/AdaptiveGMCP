@@ -20,11 +20,295 @@ testthat::test_that( "SetupAnalysisCER creates the initial analysis state", {
   )
 
   testthat::expect_s3_class( d, "CERAnalysisState" )
+  testthat::expect_false( d$bIsPE )
   testthat::expect_equal( dim( d$plan_boundary$Stage1Bdry ), c( 3L, 2L ) )
   testthat::expect_identical( d$lPlanned$plan_boundary, d$plan_boundary )
+  testthat::expect_identical(
+    d$planned_sample_allocation, d$allocation$cumulative
+  )
+  testthat::expect_identical(
+    d$adapted_sample_allocation, d$allocation$cumulative
+  )
   testthat::expect_equal( d$completed_looks, 0L )
   testthat::expect_equal( d$look_history, list() )
   testthat::expect_false( "p_raw" %in% names( d ) )
+} )
+
+testthat::test_that( "PE CER setup maps populations and blocks incomplete analysis", {
+  testthat::expect_warning(
+    cState <- testthat::with_mocked_bindings(
+      SetupAnalysisCER(
+        vFullPopulationSampleSizes = c( 101, 80, 90 ),
+        vSubpopulationSampleSizes = c( 45, 40, 35 ),
+        lCtrlProps = stop( "irrelevant control proportions were evaluated" ),
+        nSampleSize = stop( "ignored sample size was evaluated" ),
+        vAllocRatios = stop( "ignored allocation ratios were evaluated" )
+      ),
+      ComputeCERPlannedDesign = function( ... )
+      {
+        stop( "PE planning must not run yet." )
+      }
+    ),
+    "PE CER planning is incomplete"
+  )
+
+  testthat::expect_true( cState$bIsPE )
+  testthat::expect_equal( cState$hypothesis_names, paste0( "H", 1:8 ) )
+  testthat::expect_equal(
+    cState$hypothesis_map$Population, rep( c( "Full", "Subpopulation" ), each = 4 )
+  )
+  testthat::expect_equal( cState$hypothesis_map$Groups, rep( c( 1, 1, 2, 2 ), 2 ) )
+  testthat::expect_equal( cState$hypothesis_map$EpType, rep( "Continuous", 8 ) )
+  testthat::expect_equal( cState$hypothesis_map$Treatment, rep( c( 2, 3 ), 4 ) )
+  testthat::expect_equal( cState$vFullPopulationSampleSizes, c( 101, 80, 90 ) )
+  testthat::expect_equal( cState$vSubpopulationSampleSizes, c( 45, 40, 35 ) )
+  testthat::expect_equal( cState$WI, rep( 1 / 8, 8 ) )
+  testthat::expect_equal( cState$G, matrix( 0, 8, 8 ) )
+  vUnplannedFields <- c(
+    "lPlanned", "allocation", "planned_incremental_sample_allocation",
+    "Sigma", "planned_covariance", "plan_boundary", "planned_boundary",
+    "planned_sample_allocation", "adapted_sample_allocation",
+    "adapted_alloc_ratio", "adapted_covariance", "stage2_boundary"
+  )
+  testthat::expect_true( all( vUnplannedFields %in% names( cState ) ) )
+  testthat::expect_true(
+    all( vapply( cState[ vUnplannedFields ], is.null, logical( 1 ) ) )
+  )
+  testthat::expect_null( cState$SampleSize )
+  testthat::expect_null( cState$allocRatio )
+  testthat::expect_output( print( cState ), "PE planning incomplete" )
+  testthat::expect_error(
+    AnalyzeLookCER( cState, vRawPVals = rep( 0.5, 8 ) ),
+    "PE CER planning is incomplete"
+  )
+
+  lGraph <- testthat::with_mocked_bindings(
+    PlotGraphCER( cState ),
+    plotGraph = function( ... ) list( ... )
+  )
+  testthat::expect_equal( lGraph$HypothesisName, paste0( "H", 1:8 ) )
+  testthat::expect_match( lGraph$Text, "H1:Full,EP1,Ctr,trt1", fixed = TRUE )
+  testthat::expect_match( lGraph$Text, "H5:Subpopulation,EP1,Ctr,trt1", fixed = TRUE )
+  testthat::expect_s3_class( PlotGraphCER( cState )[[ 1 ]], "visNetwork" )
+} )
+
+testthat::test_that( "PE CER setup supports a single binary endpoint and treatment", {
+  testthat::expect_warning(
+    cState <- SetupAnalysisCER(
+      nArms = 2,
+      nEps = 1,
+      lEpTypes = list( EP1 = "Binary" ),
+      lCtrlProps = list( EP1 = 0.3 ),
+      vInfoFracts = 1,
+      vFullPopulationSampleSizes = c( 100, 80 ),
+      vSubpopulationSampleSizes = c( 40, 30 )
+    ),
+    "PE CER planning is incomplete"
+  )
+  testthat::expect_equal( cState$hypothesis_names, c( "H1", "H2" ) )
+  testthat::expect_equal( cState$hypothesis_map$EpType, rep( "Binary", 2 ) )
+  testthat::expect_equal( cState$WI, c( 0.5, 0.5 ) )
+  testthat::expect_equal( cState$G, matrix( 0, 2, 2 ) )
+  testthat::expect_warning(
+    SetupAnalysisCER(
+      nArms = 2,
+      nEps = 1,
+      lEpTypes = list( EP1 = "Binary" ),
+      lSigma = stop( "irrelevant standard deviations were evaluated" ),
+      lCtrlProps = list( EP1 = 0.3 ),
+      vInfoFracts = 1,
+      vFullPopulationSampleSizes = c( 100, 80 ),
+      vSubpopulationSampleSizes = c( 40, 30 )
+    ),
+    "PE CER planning is incomplete"
+  )
+} )
+
+testthat::test_that( "CER ignores endpoint-irrelevant inputs across both looks", {
+  for( strEndpoint in c( "Continuous", "Binary" ) )
+  {
+    lArgs <- list(
+      nEps = 1,
+      lEpTypes = list( EP1 = strEndpoint ),
+      strTestType = "Non-Parametric",
+      bCommonStdDev = TRUE
+    )
+    if( strEndpoint == "Continuous" )
+    {
+      lArgs$lSigma <- list( EP1 = c( 1, 1, 1 ) )
+      lReferenceArgs <- c( lArgs, list( lCtrlProps = list( EP1 = NA ) ) )
+      lNullArgs <- c( lArgs, list( lCtrlProps = NULL ) )
+    } else
+    {
+      lArgs$lCtrlProps <- list( EP1 = 0.3 )
+      lReferenceArgs <- c( lArgs, list( lSigma = list( EP1 = NA ) ) )
+      lNullArgs <- c( lArgs, list( lSigma = NULL ) )
+    }
+
+    cState <- do.call( SetupAnalysisCER, lArgs )
+    cReference <- do.call( SetupAnalysisCER, lReferenceArgs )
+    cNull <- do.call( SetupAnalysisCER, lNullArgs )
+    testthat::expect_equal( cState$planned_boundary, cReference$planned_boundary )
+    testthat::expect_equal( cNull$planned_boundary, cReference$planned_boundary )
+
+    cLook1 <- AnalyzeLookCER( cState, vRawPVals = c( H1 = 0.2, H2 = 0.4 ) )
+    cReferenceLook1 <- AnalyzeLookCER(
+      cReference, vRawPVals = c( H1 = 0.2, H2 = 0.4 )
+    )
+    cLook2 <- AnalyzeLookCER( cLook1, vRawPVals = c( H1 = 0.03, H2 = 0.2 ) )
+    cReferenceLook2 <- AnalyzeLookCER(
+      cReferenceLook1, vRawPVals = c( H1 = 0.03, H2 = 0.2 )
+    )
+    testthat::expect_equal(
+      cLook2$cumulative_stage2_pvalues, cReferenceLook2$cumulative_stage2_pvalues
+    )
+    testthat::expect_equal(
+      cLook2$results$stage2$primary_rejection,
+      cReferenceLook2$results$stage2$primary_rejection
+    )
+  }
+} )
+
+testthat::test_that( "CER still validates inputs needed by mixed endpoints", {
+  lArgs <- list(
+    nEps = 2,
+    lEpTypes = list( EP1 = "Continuous", EP2 = "Binary" ),
+    lSigma = list( EP1 = c( 1, 1, 1 ), EP2 = NA ),
+    lCtrlProps = list( EP1 = NA, EP2 = 0.3 )
+  )
+  lBadSigma <- lArgs
+  lBadSigma[ "lSigma" ] <- list( NULL )
+  testthat::expect_error(
+    do.call( SetupAnalysisCER, lBadSigma ),
+    "sigma must be a list with one entry per endpoint"
+  )
+  lBadProps <- lArgs
+  lBadProps[ "lCtrlProps" ] <- list( NULL )
+  testthat::expect_error(
+    do.call( SetupAnalysisCER, lBadProps ),
+    "prop.ctr must be a list with one entry per endpoint"
+  )
+  lBadSigma <- lArgs
+  lBadSigma$lSigma[[ 1 ]] <- c( 1, 0, 1 )
+  testthat::expect_error(
+    do.call( SetupAnalysisCER, lBadSigma ), "sigma for each Continuous endpoint"
+  )
+  lBadProps <- lArgs
+  lBadProps$lCtrlProps[[ 2 ]] <- 1
+  testthat::expect_error(
+    do.call( SetupAnalysisCER, lBadProps ), "prop.ctr for each Binary endpoint"
+  )
+} )
+
+testthat::test_that( "PE CER setup validates paired sample sizes", {
+  testthat::expect_error(
+    SetupAnalysisCER( vFullPopulationSampleSizes = c( 100, 100, 100 ) ),
+    "must be supplied or omitted together"
+  )
+  testthat::expect_error(
+    SetupAnalysisCER( vSubpopulationSampleSizes = c( 50, 50, 50 ) ),
+    "must be supplied or omitted together"
+  )
+  testthat::expect_error(
+    SetupAnalysisCER(
+      vFullPopulationSampleSizes = c( 100, 100 ),
+      vSubpopulationSampleSizes = c( 50, 50 )
+    ),
+    "nArms"
+  )
+  testthat::expect_error(
+    SetupAnalysisCER(
+      vFullPopulationSampleSizes = c( 100, 100, 100 ),
+      vSubpopulationSampleSizes = c( 50, 50, 100 )
+    ),
+    "strictly less"
+  )
+  testthat::expect_error(
+    SetupAnalysisCER(
+      vFullPopulationSampleSizes = c( 100, 100, 100 ),
+      vSubpopulationSampleSizes = c( 50, 0, 50 )
+    ),
+    "strictly positive"
+  )
+  testthat::expect_error(
+    SetupAnalysisCER(
+      nArms = 1,
+      vFullPopulationSampleSizes = c( 100, 100, 100 ),
+      vSubpopulationSampleSizes = c( 50, 50, 50 )
+    ),
+    "nArms must be a single integer"
+  )
+  testthat::expect_error(
+    SetupAnalysisCER(
+      nEps = 0,
+      vFullPopulationSampleSizes = c( 100, 100, 100 ),
+      vSubpopulationSampleSizes = c( 50, 50, 50 )
+    ),
+    "nEps must be a single integer"
+  )
+} )
+
+testthat::test_that( "PE CER graph defaults are independent of supplied arguments", {
+  vFull <- c( 100, 100, 100 )
+  vSub <- c( 50, 50, 50 )
+  vWeights <- rep( c( 0.1, 0.15 ), 4 )
+  mGraph <- matrix( 0, 8, 8 )
+  mGraph[ 1, 2 ] <- 0.5
+
+  testthat::expect_warning(
+    cWeights <- SetupAnalysisCER(
+      vFullPopulationSampleSizes = vFull,
+      vSubpopulationSampleSizes = vSub,
+      vWeights = vWeights
+    ),
+    "PE CER planning is incomplete"
+  )
+  testthat::expect_equal( cWeights$WI, vWeights )
+  testthat::expect_equal( cWeights$G, matrix( 0, 8, 8 ) )
+
+  testthat::expect_warning(
+    cGraph <- SetupAnalysisCER(
+      vFullPopulationSampleSizes = vFull,
+      vSubpopulationSampleSizes = vSub,
+      mGMatrix = mGraph
+    ),
+    "PE CER planning is incomplete"
+  )
+  testthat::expect_equal( cGraph$WI, rep( 1 / 8, 8 ) )
+  testthat::expect_equal( cGraph$G, mGraph )
+
+  testthat::expect_error(
+    SetupAnalysisCER(
+      vFullPopulationSampleSizes = vFull,
+      vSubpopulationSampleSizes = vSub,
+      vWeights = rep( 0.25, 4 )
+    ),
+    "WI must contain"
+  )
+  testthat::expect_error(
+    SetupAnalysisCER(
+      vFullPopulationSampleSizes = vFull,
+      vSubpopulationSampleSizes = vSub,
+      mGMatrix = matrix( 0, 4, 4 )
+    ),
+    "matching WI"
+  )
+  testthat::expect_error(
+    SetupAnalysisCER(
+      vFullPopulationSampleSizes = vFull,
+      vSubpopulationSampleSizes = vSub,
+      vWeights = NULL
+    ),
+    "WI must contain"
+  )
+  testthat::expect_error(
+    SetupAnalysisCER(
+      vFullPopulationSampleSizes = vFull,
+      vSubpopulationSampleSizes = vSub,
+      mGMatrix = NULL
+    ),
+    "matching WI"
+  )
 } )
 
 testthat::test_that( "SetupAnalysisCER names arm-specific endpoint inputs", {
@@ -69,6 +353,7 @@ testthat::test_that( "CER plotting uses metadata in the analysis state", {
   testthat::expect_equal( lInitialGraph$w, cState$WI )
   testthat::expect_equal( lInitialGraph$G, cState$G )
   testthat::expect_equal( lInitialGraph$Text, cState$plot_text )
+  testthat::expect_equal( cState$plot_text, "(H1:EP1,Ctr,trt1),(H2:EP1,Ctr,trt2)" )
   testthat::expect_equal( lInitialGraph$Title, "Initial Graph" )
 
   cLook1State <- AnalyzeLookCER(
@@ -85,6 +370,10 @@ testthat::test_that( "CER plotting uses metadata in the analysis state", {
   testthat::expect_equal( cState$completed_looks, 0L )
   testthat::expect_false( "cDesign" %in% names( formals( AnalyzeLookCER ) ) )
   testthat::expect_false( "cDesign" %in% names( formals( PlotGraphCER ) ) )
+
+  cState$bIsPE <- NULL
+  cLegacyLook1 <- AnalyzeLookCER( cState, vRawPVals = c( H1 = 0.1, H2 = 0.2 ) )
+  testthat::expect_equal( cLegacyLook1$results$stage1, cLook1State$results$stage1 )
 } )
 
 testthat::test_that( "plotGraph preserves transitions without attaching packages", {

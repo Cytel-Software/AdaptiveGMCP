@@ -1,5 +1,13 @@
 # adaptGMCP_CER() api and corresponding non-interactive api
 
+## Population-enrichment setup under development
+
+`SetupAnalysisCER()` accepts planned full-population and subgroup sample-size
+vectors for preliminary PE hypothesis mapping and graph setup. It warns that
+planning is incomplete: no PE allocation, covariance, or boundaries are
+computed, and `AnalyzeLookCER()` cannot analyze the returned state. The API help
+describes the input ordering, validation, and statistical assumptions.
+
 ## Non-interactive fixed-sample analysis
 
 `SetupAnalysisCER()` accepts `vInfoFracts = c(1)` for a one-look trial.

@@ -23,7 +23,9 @@ SetupAnalysisCER(
   dDeltaPT1 = 0,
   dGammaA = 2,
   vUserAlphaSpending = NULL,
-  bPlotGraphs = FALSE
+  bPlotGraphs = FALSE,
+  vFullPopulationSampleSizes = NULL,
+  vSubpopulationSampleSizes = NULL
 )
 }
 \arguments{
@@ -31,24 +33,31 @@ SetupAnalysisCER(
 
 \item{nEps}{Number of endpoints.}
 
-\item{nSampleSize}{Planned total sample size.}
+\item{nSampleSize}{Planned total sample size. Ignored for PE setup.}
 
 \item{lEpTypes}{Endpoint-type list containing `"Continuous"` or `"Binary"`.
 Unnamed entries are assigned endpoint names automatically.}
 
-\item{lSigma}{Endpoint-specific arm standard deviations. Values are ordered
-control, treatment 1, treatment 2, and so on.}
+\item{lSigma}{Endpoint-specific arm standard deviations. For a design with
+at least one continuous endpoint, supply one list entry per endpoint;
+continuous entries contain values ordered control, treatment 1, treatment
+2, and so on. Binary entries may be `NA`. Ignored for binary-only designs.}
 
 \item{bCommonStdDev}{Whether treatment standard deviations equal control.}
 
-\item{lCtrlProps}{Endpoint-specific binary control arm proportions.}
+\item{lCtrlProps}{Endpoint-specific binary control arm proportions. For a
+design with at least one binary endpoint, supply one list entry per
+endpoint; continuous entries may be `NA`. Ignored for continuous-only
+designs.}
 
 \item{vAllocRatios}{Arm allocation ratios, control first, followed by
-treatment 1, treatment 2, and so on.}
+treatment 1, treatment 2, and so on. Ignored for PE setup.}
 
-\item{vWeights}{Initial graph weights.}
+\item{vWeights}{Initial graph weights. If omitted, equal weights are assigned
+across all hypotheses in the selected mode.}
 
-\item{mGMatrix}{Initial graph transition matrix.}
+\item{mGMatrix}{Initial graph transition matrix. If omitted, a zero matrix is
+created with dimensions matching the selected mode.}
 
 \item{strTestType}{CER test type: `"Parametric"`, `"Non-Parametric"`, or
 `"Partly-Parametric"`.}
@@ -71,13 +80,23 @@ in a two-look design. Ignored for one look. Supplying any non-default
 sequential-design or spending parameter for one look produces a warning.}
 
 \item{bPlotGraphs}{If `TRUE`, plot the initial graph.}
+
+\item{vFullPopulationSampleSizes, vSubpopulationSampleSizes}{Optional planned
+final cumulative sample-size vectors for the full population and nested
+subgroup, respectively. Supply both or neither. Each must contain `nArms`
+finite positive values in control-first arm order; subgroup sizes must be
+strictly smaller than full-population sizes in each arm. The same per-arm
+sample sizes apply across endpoints, and endpoint parameters apply to both
+populations; see [CalculatePECorrelationMatrix()] for model assumptions.
+Hypotheses are ordered by population (full first), endpoint, then treatment.}
 }
 \value{
 An initial `CERAnalysisState` object.
 }
 \description{
-`SetupAnalysisCER()` normalizes all planning inputs and computes the planned
-allocation, covariance, graph intersections, and CER boundaries. It returns
+For non-PE designs, `SetupAnalysisCER()` normalizes all planning inputs and
+computes the planned allocation, covariance, graph intersections, and CER
+boundaries. It returns
 the initial state used by `AnalyzeLookCER()` and `PlotGraphCER()`. For a
 one-look design the full type-I error is used at the only look; no
 conditional error or second-look adaptation is calculated. As in the
@@ -85,4 +104,10 @@ existing CER calibration, each intersection with nonzero effective weight
 is calibrated to the full type-I error even when its weights sum to less
 than one. Its decisions can therefore differ from PC when graph weight is
 lost.
+}
+\details{
+Population-enrichment setup is under development. When both PE sample-size
+vectors are supplied, setup warns and returns an incomplete state containing
+the hypothesis map and graph, but no planned allocation, covariance, or
+boundaries. `AnalyzeLookCER()` cannot analyze this state.
 }

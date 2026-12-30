@@ -43,13 +43,23 @@ print.CERAnalysisState <- function( x, ... )
     cat( "- Endpoints:", x$nEps, "\n" )
     cat( "- Test:", x$test.type, "\n" )
     cat( "- Alpha:", x$alpha, "\n" )
-    cat( "\nPlanned cumulative sample allocation:\n" )
-    print( x$allocation$cumulative )
-    cat( "\nPlanned stopping boundary:\n" )
-    print( x$planned_boundary$PlanBdryTable$Stage1_Boundary )
-    if( !is.null( x$planned_boundary$PlanBdryTable$Stage2_Boundary ) )
+    if( isTRUE( x$bIsPE ) )
     {
-      print( x$planned_boundary$PlanBdryTable$Stage2_Boundary )
+      cat( "- PE planning incomplete: no boundaries calculated; analysis unavailable.\n" )
+      cat( "\nPlanned final full-population sample sizes:\n" )
+      print( x$vFullPopulationSampleSizes )
+      cat( "\nPlanned final subgroup sample sizes:\n" )
+      print( x$vSubpopulationSampleSizes )
+    } else
+    {
+      cat( "\nPlanned cumulative sample allocation:\n" )
+      print( x$allocation$cumulative )
+      cat( "\nPlanned stopping boundary:\n" )
+      print( x$planned_boundary$PlanBdryTable$Stage1_Boundary )
+      if( !is.null( x$planned_boundary$PlanBdryTable$Stage2_Boundary ) )
+      {
+        print( x$planned_boundary$PlanBdryTable$Stage2_Boundary )
+      }
     }
   } else if( isTRUE( x$trial_completed ) )
   {
