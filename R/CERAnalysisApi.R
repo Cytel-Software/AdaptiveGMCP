@@ -111,7 +111,7 @@
       sum( WI ) > 1 + 1e-8 ) )
   {
     stop( sprintf(
-      "WI must be a vector of length %d and contain non-negative finite weights summing to at most 1.",
+      "WI must contain %d non-negative finite weights summing to at most 1.",
       nHypothesis
     ) )
   }
@@ -120,7 +120,7 @@
       anyNA( G ) || any( !is.finite( G ) ) || any( G < 0 ) ) )
   {
     stop( sprintf(
-      "G must be a numeric matrix of size %dx%d with non-negative finite entries.",
+      "G must be a numeric matrix of size %dx%d matching WI, with non-negative finite entries.",
       nHypothesis, nHypothesis
     ) )
   }
