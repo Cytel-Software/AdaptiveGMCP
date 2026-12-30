@@ -1,12 +1,28 @@
 # adaptGMCP_CER() api and corresponding non-interactive api
 
-## Population-enrichment setup under development
+## Population-enrichment planning under development
 
-`SetupAnalysisCER()` accepts planned full-population and subgroup sample-size
-vectors for preliminary PE hypothesis mapping and graph setup. It warns that
-planning is incomplete: no PE allocation, covariance, or boundaries are
-computed, and `AnalyzeLookCER()` cannot analyze the returned state. The API help
-describes the input ordering, validation, and statistical assumptions.
+`SetupAnalysisCER()` plans full-population and subgroup hypotheses, graph
+intersections, sample sizes, Z-statistic correlations, and boundaries for one
+or two looks. Planned sample sizes at each look are the final sample sizes
+multiplied by the planned information fraction without rounding. The planned
+look-1 sample sizes are assumed to match those used in the analysis.
+
+The state exposes the population-specific look-wise sample sizes under
+`allocation$cumulative$full` and `allocation$cumulative$subgroup`, the planned
+hypothesis correlation matrix under `Sigma$correlation`, the endpoint-specific
+joint look correlations under `Sigma$SigmaZ`, and the boundaries under
+`plan_boundary`. Cross-endpoint correlations remain unknown.
+For multivariate PE probabilities, planning targets an estimated absolute
+integration error of at most `1e-5` per probability and reports an error if
+its convergence criteria are not met. This estimate is not a mathematical
+guarantee.
+
+PE planning assumes common outcome variance across arms and populations within
+each endpoint under the null and ignores `lSigma`. See the help for
+`CalculatePECorrelationMatrix()` for the model assumptions. PE look analysis
+is still under development: setup warns and `AnalyzeLookCER()` rejects the
+returned state.
 
 ## Non-interactive fixed-sample analysis
 

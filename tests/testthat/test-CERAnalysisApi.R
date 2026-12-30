@@ -34,22 +34,18 @@ testthat::test_that( "SetupAnalysisCER creates the initial analysis state", {
   testthat::expect_false( "p_raw" %in% names( d ) )
 } )
 
-testthat::test_that( "PE CER setup maps populations and blocks incomplete analysis", {
+testthat::test_that( "PE CER setup maps populations and blocks unfinished analysis", {
   testthat::expect_warning(
-    cState <- testthat::with_mocked_bindings(
-      SetupAnalysisCER(
-        vFullPopulationSampleSizes = c( 101, 80, 90 ),
-        vSubpopulationSampleSizes = c( 45, 40, 35 ),
-        lCtrlProps = stop( "irrelevant control proportions were evaluated" ),
-        nSampleSize = stop( "ignored sample size was evaluated" ),
-        vAllocRatios = stop( "ignored allocation ratios were evaluated" )
-      ),
-      ComputeCERPlannedDesign = function( ... )
-      {
-        stop( "PE planning must not run yet." )
-      }
+    cState <- SetupAnalysisCER(
+      vFullPopulationSampleSizes = c( 101, 80, 90 ),
+      vSubpopulationSampleSizes = c( 45, 40, 35 ),
+      lSigma = stop( "irrelevant standard deviations were evaluated" ),
+      lCtrlProps = stop( "irrelevant control proportions were evaluated" ),
+      nSampleSize = stop( "ignored sample size was evaluated" ),
+      vAllocRatios = stop( "ignored allocation ratios were evaluated" ),
+      vInfoFracts = 1
     ),
-    "PE CER planning is incomplete"
+    "PE CER planning is complete"
   )
 
   testthat::expect_true( cState$bIsPE )
@@ -64,22 +60,24 @@ testthat::test_that( "PE CER setup maps populations and blocks incomplete analys
   testthat::expect_equal( cState$vSubpopulationSampleSizes, c( 45, 40, 35 ) )
   testthat::expect_equal( cState$WI, rep( 1 / 8, 8 ) )
   testthat::expect_equal( cState$G, matrix( 0, 8, 8 ) )
-  vUnplannedFields <- c(
-    "lPlanned", "allocation", "planned_incremental_sample_allocation",
-    "Sigma", "planned_covariance", "plan_boundary", "planned_boundary",
-    "planned_sample_allocation", "adapted_sample_allocation",
-    "adapted_alloc_ratio", "adapted_covariance", "stage2_boundary"
+  testthat::expect_equal(
+    unname( as.matrix( cState$allocation$cumulative$full ) ),
+    matrix( c( 101, 80, 90 ), nrow = 1 )
   )
-  testthat::expect_true( all( vUnplannedFields %in% names( cState ) ) )
-  testthat::expect_true(
-    all( vapply( cState[ vUnplannedFields ], is.null, logical( 1 ) ) )
+  testthat::expect_equal(
+    unname( as.matrix( cState$allocation$cumulative$subgroup ) ),
+    matrix( c( 45, 40, 35 ), nrow = 1 )
   )
+  testthat::expect_identical( cState$planned_sample_allocation, cState$allocation$cumulative )
+  testthat::expect_identical( cState$planned_covariance, cState$lPlanned$Sigma )
+  testthat::expect_identical( cState$planned_boundary, cState$lPlanned$plan_boundary )
+  testthat::expect_null( cState$sigma )
   testthat::expect_null( cState$SampleSize )
   testthat::expect_null( cState$allocRatio )
-  testthat::expect_output( print( cState ), "PE planning incomplete" )
+  testthat::expect_output( print( cState ), "PE planning complete" )
   testthat::expect_error(
     AnalyzeLookCER( cState, vRawPVals = rep( 0.5, 8 ) ),
-    "PE CER planning is incomplete"
+    "PE CER analysis is not yet available"
   )
 
   lGraph <- testthat::with_mocked_bindings(
@@ -103,7 +101,7 @@ testthat::test_that( "PE CER setup supports a single binary endpoint and treatme
       vFullPopulationSampleSizes = c( 100, 80 ),
       vSubpopulationSampleSizes = c( 40, 30 )
     ),
-    "PE CER planning is incomplete"
+    "PE CER planning is complete"
   )
   testthat::expect_equal( cState$hypothesis_names, c( "H1", "H2" ) )
   testthat::expect_equal( cState$hypothesis_map$EpType, rep( "Binary", 2 ) )
@@ -120,7 +118,7 @@ testthat::test_that( "PE CER setup supports a single binary endpoint and treatme
       vFullPopulationSampleSizes = c( 100, 80 ),
       vSubpopulationSampleSizes = c( 40, 30 )
     ),
-    "PE CER planning is incomplete"
+    "PE CER planning is complete"
   )
 } )
 
@@ -259,9 +257,10 @@ testthat::test_that( "PE CER graph defaults are independent of supplied argument
     cWeights <- SetupAnalysisCER(
       vFullPopulationSampleSizes = vFull,
       vSubpopulationSampleSizes = vSub,
+      vInfoFracts = 1,
       vWeights = vWeights
     ),
-    "PE CER planning is incomplete"
+    "PE CER planning is complete"
   )
   testthat::expect_equal( cWeights$WI, vWeights )
   testthat::expect_equal( cWeights$G, matrix( 0, 8, 8 ) )
@@ -270,9 +269,10 @@ testthat::test_that( "PE CER graph defaults are independent of supplied argument
     cGraph <- SetupAnalysisCER(
       vFullPopulationSampleSizes = vFull,
       vSubpopulationSampleSizes = vSub,
+      vInfoFracts = 1,
       mGMatrix = mGraph
     ),
-    "PE CER planning is incomplete"
+    "PE CER planning is complete"
   )
   testthat::expect_equal( cGraph$WI, rep( 1 / 8, 8 ) )
   testthat::expect_equal( cGraph$G, mGraph )

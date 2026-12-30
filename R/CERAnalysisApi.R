@@ -62,7 +62,7 @@
   {
     stop( "EpType must be a list of Continuous or Binary endpoints." )
   }
-  if( any( unlist( EpType ) == "Continuous" ) &&
+  if( !bIsPE && any( unlist( EpType ) == "Continuous" ) &&
       ( !is.list( sigma ) || length( sigma ) != nEps ) )
   {
     stop( "sigma must be a list with one entry per endpoint." )
@@ -84,11 +84,14 @@
   {
     if( EpType[[ iEndpoint ]] == "Continuous" )
     {
-      vSigma <- sigma[[ iEndpoint ]]
-      if( !is.numeric( vSigma ) || length( vSigma ) != nArms ||
-          anyNA( vSigma ) || any( !is.finite( vSigma ) ) || any( vSigma <= 0 ) )
+      if( !bIsPE )
       {
-        stop( "sigma for each Continuous endpoint must contain nArms positive values." )
+        vSigma <- sigma[[ iEndpoint ]]
+        if( !is.numeric( vSigma ) || length( vSigma ) != nArms ||
+            anyNA( vSigma ) || any( !is.finite( vSigma ) ) || any( vSigma <= 0 ) )
+        {
+          stop( "sigma for each Continuous endpoint must contain nArms positive values." )
+        }
       }
     } else
     {
@@ -523,10 +526,12 @@
 #' than one. Its decisions can therefore differ from PC when graph weight is
 #' lost.
 #'
-#' Population-enrichment setup is under development. When both PE sample-size
-#' vectors are supplied, setup warns and returns an incomplete state containing
-#' the hypothesis map and graph, but no planned allocation, covariance, or
-#' boundaries. `AnalyzeLookCER()` cannot analyze this state.
+#' Population-enrichment setup computes planned allocations, Z-statistic
+#' correlations, and boundaries, but analysis is still under development.
+#' Setup warns that `AnalyzeLookCER()` cannot yet analyze a PE state.
+#' Multivariate PE probability integration targets an estimated absolute error
+#' of at most `1e-5` per probability and errors if its convergence criteria are
+#' not met. The error estimate is not a mathematical guarantee.
 #'
 #' @param nArms Number of arms including control.
 #' @param nEps Number of endpoints.
@@ -536,7 +541,9 @@
 #' @param lSigma Endpoint-specific arm standard deviations. For a design with
 #'   at least one continuous endpoint, supply one list entry per endpoint;
 #'   continuous entries contain values ordered control, treatment 1, treatment
-#'   2, and so on. Binary entries may be `NA`. Ignored for binary-only designs.
+#'   2, and so on. Binary entries may be `NA`. Ignored for binary-only and PE
+#'   designs; PE planning assumes common outcome variance across arms and
+#'   populations within each endpoint under the null.
 #' @param bCommonStdDev Whether treatment standard deviations equal control.
 #' @param lCtrlProps Endpoint-specific binary control arm proportions. For a
 #'   design with at least one binary endpoint, supply one list entry per
@@ -568,6 +575,8 @@
 #'   strictly smaller than full-population sizes in each arm. The same per-arm
 #'   sample sizes apply across endpoints, and endpoint parameters apply to both
 #'   populations; see [CalculatePECorrelationMatrix()] for model assumptions.
+#'   Planned sample sizes at each look are proportional to `vInfoFracts` and
+#'   are not rounded. Actual look-1 sample sizes are assumed to equal the plan.
 #'   Hypotheses are ordered by population (full first), endpoint, then treatment.
 #' @return An initial `CERAnalysisState` object.
 #' @export
@@ -664,7 +673,10 @@ SetupAnalysisCER <- function(
   # planning routines.
   nArms <- as.integer( nArms )
   nEps <- as.integer( nEps )
-  if( !any( unlist( lEpTypes ) == "Continuous" ) )
+  if( bIsPE )
+  {
+    lSigma <- NULL
+  } else if( !any( unlist( lEpTypes ) == "Continuous" ) )
   {
     lSigma <- rep( list( NA_real_ ), nEps )
   }
@@ -675,14 +687,17 @@ SetupAnalysisCER <- function(
   nHypothesis <- nEps * ( nArms - 1L ) * if( bIsPE ) 2L else 1L
   vHypotheses <- paste0( "H", seq_len( nHypothesis ) )
   names( lEpTypes ) <- if( is.null( names( lEpTypes ) ) ) paste0( "EP", seq_len( nEps ) ) else names( lEpTypes )
-  names( lSigma ) <- names( lEpTypes )
+  if( !is.null( lSigma ) )
+  {
+    names( lSigma ) <- names( lEpTypes )
+  }
   names( lCtrlProps ) <- names( lEpTypes )
   vArmNames <- c( "Control", paste0( "Treatment", seq_len( nArms - 1L ) ) )
   if( !bIsPE )
   {
     names( vAllocRatios ) <- vArmNames
   }
-  for( iEndpoint in seq_len( nEps ) )
+  for( iEndpoint in seq_along( lSigma ) )
   {
     names( lSigma[[ iEndpoint ]] ) <- vArmNames[ seq_along( lSigma[[ iEndpoint ]] ) ]
   }
@@ -694,7 +709,16 @@ SetupAnalysisCER <- function(
   )
   nMvtDimension <- nHypothesis
   mvtnorm_algo <- chooseMVTAlgo( nMvtDimension )
-  lPlanned <- if( bIsPE ) NULL else ComputeCERPlannedDesign(
+  lPlanned <- if( bIsPE ) ComputePECERPlannedDesign(
+    vFullPopulationSampleSizes = vFullPopulationSampleSizes,
+    vSubpopulationSampleSizes = vSubpopulationSampleSizes,
+    info_frac = vInfoFracts, nEps = nEps, nHypothesis = nHypothesis,
+    alpha = dAlpha, typeOfDesign = strDesignType, deltaWT = dDeltaWT,
+    deltaPT1 = dDeltaPT1, gammaA = dGammaA,
+    userAlphaSpending = vUserAlphaSpending, test.type = strTestType,
+    HypoMap = mHypoMap, WH = lGraphs$IntersectionWeights,
+    mvtnorm_algo = mvtnorm_algo, bFixedSampleAnalysis = nLooks == 1L
+  ) else ComputeCERPlannedDesign(
     nEps = nEps, nLooks = nLooks, nHypothesis = nHypothesis,
     EpType = lEpTypes, sigma = lSigma, prop.ctr = lCtrlProps,
     allocRatio = vAllocRatios, SampleSize = nSampleSize, alpha = dAlpha,
@@ -767,8 +791,7 @@ SetupAnalysisCER <- function(
   if( bIsPE )
   {
     warning(
-      "PE CER planning is incomplete: no allocation, covariance, or boundaries ",
-      "were calculated; this state cannot be analyzed.",
+      "PE CER planning is complete, but analysis is not yet available.",
       call. = FALSE
     )
   }
@@ -815,7 +838,7 @@ AnalyzeLookCER <- function(
   }
   if( isTRUE( cState$bIsPE ) )
   {
-    stop( "PE CER planning is incomplete; analysis is not available.", call. = FALSE )
+    stop( "PE CER analysis is not yet available.", call. = FALSE )
   }
   if( cState$completed_looks == 0L )
   {

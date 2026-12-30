@@ -4,6 +4,219 @@
 #
 # --------------------------------------------------------------------------------------------------
 
+# Calculate unrounded, look-wise cumulative and incremental sample sizes for
+# the full population and subgroup from final sample sizes and information
+# fractions. Return population-specific data frames in arm order.
+GetPECERPlannedSampleSizes <- function(
+    vFullPopulationSampleSizes, vSubpopulationSampleSizes, info_frac )
+{
+  vArmNames <- c(
+    "Control", paste0( "Treatment", seq_len( length( vFullPopulationSampleSizes ) - 1L ) )
+  )
+  vLookNames <- paste0( "Look", seq_along( info_frac ) )
+  lFinalSizes <- list(
+    full = vFullPopulationSampleSizes,
+    subgroup = vSubpopulationSampleSizes
+  )
+  lCumulative <- lapply( lFinalSizes, function( vSizes )
+  {
+    mSizes <- outer( info_frac, vSizes )
+    dimnames( mSizes ) <- list( vLookNames, vArmNames )
+    return( as.data.frame( mSizes ) )
+  } )
+  lIncremental <- lapply( lFinalSizes, function( vSizes )
+  {
+    mSizes <- outer( diff( c( 0, info_frac ) ), vSizes )
+    dimnames( mSizes ) <- list( vLookNames, vArmNames )
+    return( as.data.frame( mSizes ) )
+  } )
+  if( any( !is.finite( unlist( lCumulative ) ) ) ||
+      any( unlist( lCumulative ) <= 0 ) ||
+      any( !is.finite( unlist( lIncremental ) ) ) ||
+      any( unlist( lIncremental ) <= 0 ) )
+  {
+    stop( "PE planned sample sizes must be representable as positive finite values." )
+  }
+  return( list(
+    CumulativeSamples = lCumulative,
+    IncrementalSamples = lIncremental
+  ) )
+}
+
+# Construct the planned within-endpoint Z correlations from population sample
+# sizes, endpoint map, and information fractions. Return the calculator's
+# hypothesis-level matrix and endpoint-specific joint look matrices.
+GetPECERPlannedCorrelation <- function(
+    vFullPopulationSampleSizes, vSubpopulationSampleSizes, info_frac, nEps, HypoMap )
+{
+  mCorrelation <- CalculatePECorrelationMatrix(
+    vFullPopulationSampleSizes, vSubpopulationSampleSizes, nEps
+  )
+  mLookCorrelation <- if( length( info_frac ) == 1L ) matrix( 1, 1, 1 ) else
+    matrix( c( 1, sqrt( info_frac[ 1 ] ), sqrt( info_frac[ 1 ] ), 1 ), 2, 2 )
+  lSigmaZ <- lapply( seq_len( nEps ), function( iEndpoint )
+  {
+    vIndices <- which( HypoMap$Groups == iEndpoint )
+    mEndpoint <- mCorrelation[ vIndices, vIndices, drop = FALSE ]
+    mJoint <- kronecker( mLookCorrelation, mEndpoint )
+    vNames <- unlist( lapply( seq_along( info_frac ), function( iLook )
+    {
+      return( paste0( HypoMap$Hypothesis[ vIndices ], "_look", iLook ) )
+    } ), use.names = FALSE )
+    dimnames( mJoint ) <- list( vNames, vNames )
+    return( mJoint )
+  } )
+  names( lSigmaZ ) <- paste0( "EP", seq_len( nEps ) )
+  return( list( SigmaZ = lSigmaZ, correlation = mCorrelation ) )
+}
+
+# Plan PE allocations, Z correlations, and intersection boundaries from the
+# setup inputs. Return the planning objects without enabling look analysis.
+ComputePECERPlannedDesign <- function(
+    vFullPopulationSampleSizes, vSubpopulationSampleSizes, info_frac,
+    nEps, nHypothesis, alpha, typeOfDesign, deltaWT, deltaPT1, gammaA,
+    userAlphaSpending, test.type, HypoMap, WH, mvtnorm_algo,
+    bFixedSampleAnalysis = FALSE )
+{
+  lAllocation <- GetPECERPlannedSampleSizes(
+    vFullPopulationSampleSizes, vSubpopulationSampleSizes, info_frac
+  )
+  lSigma <- GetPECERPlannedCorrelation(
+    vFullPopulationSampleSizes, vSubpopulationSampleSizes, info_frac, nEps, HypoMap
+  )
+  lBoundary <- planBdryCER(
+    nHypothesis = nHypothesis, nEps = nEps, nLooks = length( info_frac ),
+    alpha = alpha, info_frac = info_frac, typeOfDesign = typeOfDesign,
+    deltaWT = deltaWT, deltaPT1 = deltaPT1, gammaA = gammaA,
+    userAlphaSpending = userAlphaSpending, test.type = test.type,
+    Sigma = lSigma, WH = WH, HypoMap = HypoMap, Scale = "Z",
+    planSSCum = lAllocation$CumulativeSamples, mvtnorm_algo = mvtnorm_algo,
+    bFixedSampleAnalysis = bFixedSampleAnalysis, bIsPE = TRUE
+  )
+  return( list(
+    allocation = lAllocation, Sigma = lSigma, plan_boundary = lBoundary
+  ) )
+}
+
+# Integrate a PE Z-scale normal probability using `mCorrelation` and `vUpper`.
+# Refine deterministic quadrature or use a checked stochastic integrator when
+# quadrature cannot handle a nearly singular matrix. Return the probability.
+GetPECERNormalProbability <- function( mCorrelation, vUpper )
+{
+  if( any( is.na( vUpper ) ) )
+  {
+    stop( "PE normal probability limits must not be missing." )
+  }
+  if( any( vUpper == -Inf ) )
+  {
+    return( 0 )
+  }
+  vFinite <- which( is.finite( vUpper ) )
+  if( length( vFinite ) == 0L )
+  {
+    return( 1 )
+  }
+  mCorrelation <- mCorrelation[ vFinite, vFinite, drop = FALSE ]
+  vUpper <- vUpper[ vFinite ]
+  if( length( vUpper ) == 1L )
+  {
+    return( pnorm( vUpper ) )
+  }
+  bHadSeed <- exists( ".Random.seed", envir = .GlobalEnv, inherits = FALSE )
+  if( bHadSeed )
+  {
+    vSeed <- get( ".Random.seed", envir = .GlobalEnv )
+    on.exit( assign( ".Random.seed", vSeed, envir = .GlobalEnv ), add = TRUE )
+  } else
+  {
+    on.exit( rm( ".Random.seed", envir = .GlobalEnv ), add = TRUE )
+  }
+  set.seed( 200295 )
+  dTolerance <- 1e-5
+  dPrevious <- NA_real_
+  nConverged <- 0L
+  if( length( vUpper ) <= 4L )
+  {
+    for( nSteps in c( 128L, 256L, 512L, 1024L, 2048L, 4096L ) )
+    {
+      dProbability <- mvtnorm::pmvnorm(
+        upper = vUpper, corr = mCorrelation,
+        algorithm = mvtnorm::Miwa( steps = nSteps, checkCorr = TRUE, maxval = 1e3 )
+      )
+      dCurrent <- as.numeric( dProbability )
+      if( !is.finite( dCurrent ) || dCurrent < 0 || dCurrent > 1 )
+      {
+        break
+      }
+      if( is.finite( dPrevious ) && abs( dCurrent - dPrevious ) <= 5e-7 )
+      {
+        nConverged <- nConverged + 1L
+        if( nConverged == 2L )
+        {
+          return( dCurrent )
+        }
+      } else
+      {
+        nConverged <- 0L
+      }
+      dPrevious <- dCurrent
+    }
+  }
+  set.seed( 200295 )
+  dProbability <- mvtnorm::pmvnorm(
+    upper = vUpper, corr = mCorrelation,
+    algorithm = mvtnorm::GenzBretz( maxpts = 10000000, abseps = dTolerance, releps = 0 )
+  )
+  dError <- attr( dProbability, "error" )
+  if( !is.finite( as.numeric( dProbability ) ) ||
+      as.numeric( dProbability ) < 0 || as.numeric( dProbability ) > 1 ||
+      is.null( dError ) ||
+      !is.finite( dError ) || dError > dTolerance )
+  {
+    stop( "PE normal probability integration did not achieve the required accuracy." )
+  }
+  return( as.numeric( dProbability ) )
+}
+
+# Compute one- or two-look PE boundary-crossing probability for a connected
+# hypothesis subset, its global weights, endpoint map, and Z correlations.
+ExitPECERProbability <- function(
+    hIDX, cJ1, cJ2 = NULL, wJ, Sigma, HypoMap, eProbabilityCache = NULL )
+{
+  iEndpoint <- unique( HypoMap$Groups[ hIDX ] )
+  vGroup <- which( HypoMap$Groups == iEndpoint )
+  vWithinGroup <- match( hIDX, vGroup )
+  vIndices <- if( is.null( cJ2 ) ) vWithinGroup else
+    c( vWithinGroup, vWithinGroup + length( vGroup ) )
+  vUpper <- qnorm( wJ[ hIDX ] * cJ1, lower.tail = FALSE )
+  if( !is.null( cJ2 ) )
+  {
+    vUpper <- c( vUpper, qnorm( wJ[ hIDX ] * cJ2, lower.tail = FALSE ) )
+  }
+  if( length( vUpper ) == 1L )
+  {
+    return( pnorm( vUpper, lower.tail = FALSE ) )
+  }
+  mCorrelation <- Sigma$SigmaZ[[ iEndpoint ]][ vIndices, vIndices, drop = FALSE ]
+  if( !is.null( eProbabilityCache ) )
+  {
+    strKey <- paste(
+      as.character( serialize( list( unname( mCorrelation ), unname( vUpper ) ), NULL ) ),
+      collapse = ""
+    )
+    if( exists( strKey, envir = eProbabilityCache, inherits = FALSE ) )
+    {
+      return( get( strKey, envir = eProbabilityCache, inherits = FALSE ) )
+    }
+  }
+  dCrossing <- 1 - GetPECERNormalProbability( mCorrelation, vUpper )
+  if( !is.null( eProbabilityCache ) )
+  {
+    assign( strKey, dCrossing, envir = eProbabilityCache )
+  }
+  return( dCrossing )
+}
+
 # Compute allocation, covariance, and boundaries from the CER design arguments.
 # `compute_covariance` controls covariance calculation and
 # `bFixedSampleAnalysis` enables the non-interactive single-look path.
@@ -46,10 +259,11 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
                         typeOfDesign, deltaWT, deltaPT1, gammaA,
                         userAlphaSpending, test.type, Sigma, WH,
                         HypoMap, Scale, planSSCum, mvtnorm_algo,
-                        bFixedSampleAnalysis = FALSE) {
+                        bFixedSampleAnalysis = FALSE, bIsPE = FALSE) {
   Method <- c()
   SubSets <- c()
   SignfLevelStage1 <- SignfLevelStage2 <- c()
+  ePEProbabilityCache <- if (bIsPE) new.env(parent = emptyenv()) else NULL
 
   if (bFixedSampleAnalysis)
   {
@@ -100,6 +314,10 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
       typeOfDesign = typeOfDesign
     )$alphaSpent[1]
   }
+  if (bIsPE && typeOfDesign == "noEarlyEfficacy" && !bFixedSampleAnalysis)
+  {
+    alpha1 <- 0
+  }
 
 
   Stage1Bdry <- matrix(0, nrow = nrow(WH), ncol = nHypothesis)
@@ -130,9 +348,10 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
     SubSets <- c(SubSets, conn_Sets_name)
     Method <- c(Method, get_Sets$Method)
     siglev1 <- siglev2 <- list()
-    dIntersectionAlpha <- if (bFixedSampleAnalysis && !any(w != 0)) 0 else alpha1
+    bNoWeight <- (bFixedSampleAnalysis || bIsPE) && !any(w != 0)
+    dIntersectionAlpha <- if (bNoWeight) 0 else alpha1
     siglev1 <- append(siglev1, round(dIntersectionAlpha, 10))
-    siglev2 <- append(siglev2, alpha)
+    siglev2 <- append(siglev2, if (bIsPE && bNoWeight) 0 else alpha)
     wJ <- as.numeric(w) # wJ : weights for the intersection J(including weights with 0)
 
     #=================================================================
@@ -147,7 +366,14 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
     exitproblist = numeric()
 
     for (edx in conn_Sets) {
-      if (length(edx) > 1) {
+      if (bIsPE) {
+        if (any(wJ[edx] != 0)) {
+          exitproblist <- c(exitproblist, ExitPECERProbability(
+            hIDX = edx, cJ1 = cJ1, wJ = wJ, Sigma = Sigma, HypoMap = HypoMap,
+            eProbabilityCache = ePEProbabilityCache
+          ))
+        }
+      } else if (length(edx) > 1) {
         ## Dunnett Weighted Parametric ##
         gIDX <- unique(HypoMap[edx, ]$Groups) # which endpoint
         #Exist probability for parametric sub-set at stage 1
@@ -171,7 +397,7 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
     }
 
     # An intersection with no effective weight cannot spend alpha or reject.
-    cJ1 <- if (bFixedSampleAnalysis && !any(w != 0))
+    cJ1 <- if (bNoWeight || (bIsPE && alpha1 == 0))
     {
       0
     } else
@@ -201,7 +427,16 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
         exitproblist <- numeric()
         for (edx in conn_Sets)
         {
-          if (length(edx) > 1)
+          if (bIsPE)
+          {
+            if (any(wJ[edx] != 0)) {
+              exitproblist <- c(exitproblist, ExitPECERProbability(
+                hIDX = edx, cJ1 = cJ1, cJ2 = cJ2, wJ = wJ,
+                Sigma = Sigma, HypoMap = HypoMap,
+                eProbabilityCache = ePEProbabilityCache
+              ))
+            }
+          } else if (length(edx) > 1)
           {
             ## Dunnett Weighted Parametric ##
             gIDX <- unique(HypoMap[edx, ]$Groups)
@@ -233,7 +468,8 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
       }
 
       # Find the root using uniroot
-      cJ2 <- uniroot(f = searchcJ2 , interval = c((alpha - alpha1) * 0.999, alpha / max(w[w!= 0])), tol = 1E-6)$root
+      cJ2 <- if (bNoWeight) 0 else
+        uniroot(f = searchcJ2 , interval = c((alpha - alpha1) * 0.999, alpha / max(w[w!= 0])), tol = 1E-6)$root
 
       # Update Stage2 Bdry matrix
       Stage2Bdry[i, as.numeric(unlist(conn_Sets))] <- cJ2 * w[as.numeric(unlist(conn_Sets))]
