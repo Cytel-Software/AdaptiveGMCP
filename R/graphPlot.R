@@ -130,6 +130,9 @@ getPlotText <- function(HypoMap) {
       paste("trt", (HypoMap$Treatment[i] - 1), sep = ""),
       sep = ","
     )
+    if ("Population" %in% names(HypoMap)) {
+      EPArms <- paste(HypoMap$Population[i], EPArms, sep = ",")
+    }
     paste("(", Hypo, ":", EPArms, ")", sep = "")
   })
   paste(texts, collapse = ",")

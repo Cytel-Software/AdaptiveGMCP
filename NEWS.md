@@ -1,4 +1,14 @@
-# AdaptGMCP 2.4.0 (development version)
+# AdaptGMCP 2.5.0 (development version)
+
+## New Features
+
+* Added preliminary population-enrichment metadata, hypothesis mapping, and
+  graph setup to `SetupAnalysisCER()`. PE planning is incomplete: setup warns
+  and `AnalyzeLookCER()` rejects the resulting state until planning is added.
+* `SetupAnalysisCER()` no longer requires endpoint-irrelevant standard deviation
+  or control proportion lists for single-type endpoint designs.
+
+# AdaptGMCP 2.4.0 (2026-12-28)
 
 ## New Features
 

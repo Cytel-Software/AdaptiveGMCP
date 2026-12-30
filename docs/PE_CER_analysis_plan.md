@@ -46,20 +46,25 @@ Related epic: [#231](https://github.com/Cytel-Software/AdaptiveGMCP/issues/231).
 | File / function | Planned change and reason |
 |---|---|
 | [`SetupAnalysisCER()`](../R/CERAnalysisApi.R) | Add the two optional PE vectors at the end of the signature to preserve positional calls. Determine PE versus non-PE mode and preserve existing non-PE defaults. |
-| `.cer_validate_design_inputs()` in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Validate according to mode. In PE mode, ignore `nSampleSize` and `vAllocRatios`; require a valid PE pair and preserve endpoint-input validation. |
-| `SetupAnalysisCER()` graph defaults | Preserve the existing non-PE defaults. After selecting PE mode and before validation, use `missing()` separately for `vWeights` and `mGMatrix`: replace only omitted arguments with equal weights and a zero-transition matrix, respectively, sized for all PE hypotheses. Never replace explicitly supplied values; validate their dimensions instead. Document the mode-dependent defaults in the API help. |
-| [`getHypoMap2()`](../R/cerConnectedSets.R) or a PE-specific internal map builder | Map each PE hypothesis to population, endpoint and treatment in the approved order. Leave existing non-PE mapping unchanged. |
+| `.cer_validate_design_inputs()` in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Validate according to mode. In PE mode, ignore `nSampleSize` and `vAllocRatios`; require a valid PE pair. Validate standard deviations only for designs with continuous endpoints and control proportions only for designs with binary endpoints. |
+| `SetupAnalysisCER()` graph defaults | Preserve the existing non-PE defaults. After selecting PE mode, use `missing()` separately for `vWeights` and `mGMatrix`; validate dimensions and explicitly supplied graph inputs before initializing omitted values to equal weights and a zero-transition matrix, respectively, sized for all PE hypotheses. Never replace explicitly supplied values. Document the mode-dependent defaults in the API help. |
+| [`GetPECERHypoMap()`](../R/cerConnectedSets.R) | Map each PE hypothesis to population, endpoint and treatment in the approved order using `getHypoMap2()`. Leave existing non-PE mapping unchanged. |
 | [`getPlotText()`](../R/graphPlot.R) | Include population in PE graph descriptions so hypotheses are distinguishable; preserve non-PE text. |
-| [`CERAnalysisState`](../R/CERAnalysisState.R) and state helpers in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Store PE mode, population-specific planned counts and mapping. Ensure printed and inspectable state identifies both populations without altering the existing non-PE state contract. |
+| [`CERAnalysisState`](../R/CERAnalysisState.R) and state helpers in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Store PE mode, population-specific planned sample sizes and mapping. Ensure printed and inspectable state identifies both populations without altering the existing non-PE state contract. |
 
 **Review gate:** Input rules, graph dimensions, mapping and state representation.
+
+Stage 1 implementation: PE setup returns an explicitly incomplete state with
+no planned allocation, covariance, or boundaries. Setup warns, printing
+identifies the incomplete state, and `AnalyzeLookCER()` rejects it. Stage 2
+planning remains pending.
 
 ## Stage 2: Planned correlation, information and boundaries
 
 | File / function | Planned change and reason |
 |---|---|
 | [`CalculatePECorrelationMatrix()`](../R/CalculatePECorrelationMatrix.R) | Reuse for the planned PE correlation matrix. Preserve its public contract and PEPC behavior. |
-| [`ComputeCERPlannedDesign()`](../R/cerPlanBoundary.R) | Add a PE-specific planning path to construct proportional look-wise population counts, planned per-hypothesis information and covariance; retain the existing non-PE path. |
+| [`ComputeCERPlannedDesign()`](../R/cerPlanBoundary.R) | Add a PE-specific planning path to construct proportional look-wise population sample sizes, planned per-hypothesis information and covariance; retain the existing non-PE path. |
 | [`connSets()`](../R/cerConnectedSets.R) | Group full and subgroup hypotheses for the same endpoint into known-correlation blocks. Keep cross-endpoint correlations unknown; do not replace them with zero. |
 | [`exitProbParamStage1()`](../R/cerTotalCrossingProbFuns.R) and [`exitProbStage2()`](../R/cerBoundaryParametric.R) | Make covariance indexing respect the PE map: hypotheses for one endpoint are not necessarily contiguous in global order. Preserve existing non-PE behavior. |
 | [`planBdryCER()`](../R/cerPlanBoundary.R) | Use PE information and known-correlation blocks for fixed-sample and two-look intersection boundaries. |
@@ -80,16 +85,16 @@ examples.
 **Review gate:** Look-1 decisions and original conditional-error values,
 including an intersection spanning both populations.
 
-## Stage 4: Look-2 counts and adapted information
+## Stage 4: Look-2 sample sizes and adapted information
 
 | File / function | Planned change and reason |
 |---|---|
-| [`AnalyzeLookCER()`](../R/CERAnalysisApi.R), look-2 path | Add optional full-length PE cumulative count vectors. If omitted, use planned final counts; if supplied, validate them together. Continue using `vNewSampleSizes` only for non-PE. |
-| Internal validation in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Check the no-reduction rule, stopped-arm exception, nesting in cumulative counts and increments, and positive incremental information for continuing hypotheses. Do not infer selection from counts. |
-| [`getStage2Sigma()`](../R/cerVarianceParametricTests.R) or a PE-specific counterpart | Derive incremental counts, stage-2 correlations and per-hypothesis information from the adapted design. |
-| [`CalculatePECorrelationMatrix.R`](../R/CalculatePECorrelationMatrix.R) | Handle the public calculator's requirement for positive counts when inactive populations or arms have zero increments. Prefer sharing its existing calculation logic rather than duplicating formulas; keep its public behavior and PEPC use unchanged. |
+| [`AnalyzeLookCER()`](../R/CERAnalysisApi.R), look-2 path | Add optional full-length PE cumulative sample-size vectors. If omitted, use planned final sample sizes; if supplied, validate them together. Continue using `vNewSampleSizes` only for non-PE. |
+| Internal validation in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Check the no-reduction rule, stopped-arm exception, nesting in cumulative sample sizes and increments, and positive incremental information for continuing hypotheses. Do not infer selection from sample sizes. |
+| [`getStage2Sigma()`](../R/cerVarianceParametricTests.R) or a PE-specific counterpart | Derive incremental sample sizes, stage-2 correlations and per-hypothesis information from the adapted design. |
+| [`CalculatePECorrelationMatrix.R`](../R/CalculatePECorrelationMatrix.R) | Handle the public calculator's requirement for positive sample sizes when inactive populations or arms have zero increments. Prefer sharing its existing calculation logic rather than duplicating formulas; keep its public behavior and PEPC use unchanged. |
 
-**Review gate:** Explicit examples for unchanged counts, increases, stopped
+**Review gate:** Explicit examples for unchanged sample sizes, increases, stopped
 arms, subgroup-only recruitment and invalid nesting. Decide the precise
 internal zero-increment handling before implementing it.
 
@@ -110,7 +115,7 @@ $H_1 \cap H_2$ remains relevant when $H_1$ is dropped and $H_2$ continues.
 
 | Test file | Coverage |
 |---|---|
-| [`test-CERAnalysisApi.R`](../tests/testthat/test-CERAnalysisApi.R) | PE input validation, mapping, both looks, adaptations, count assumptions and error cases. |
+| [`test-CERAnalysisApi.R`](../tests/testthat/test-CERAnalysisApi.R) | PE input validation, mapping, both looks, adaptations, sample-size assumptions and error cases. |
 | [`test-CERSingleLook.R`](../tests/testthat/test-CERSingleLook.R) | One-look PE boundaries and decisions. |
 | [`test-PECorrelationMatrix.R`](../tests/testthat/test-PECorrelationMatrix.R) and [`test-PeAnalysisApi.R`](../tests/testthat/test-PeAnalysisApi.R) | Confirm calculator and PEPC behavior remain unchanged if shared calculation logic is adjusted. |
 | [`test-CERNonInteractiveApi.R`](../tests/testthat/test-CERNonInteractiveApi.R) and [`test-CERRegressionApi.R`](../tests/testthat/test-CERRegressionApi.R) | Existing non-PE and shared-helper regression coverage. |
@@ -124,7 +129,7 @@ regression testing when shared helpers change.
 
 | File | Planned change |
 |---|---|
-| Roxygen in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Document PE inputs, ordering, count rules, look-1 assumption, incremental look-2 p-values and model assumptions. |
+| Roxygen in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Document PE inputs, ordering, sample-size rules, look-1 assumption, incremental look-2 p-values and model assumptions. |
 | [`SetupAnalysisCER.Rd`](../man/SetupAnalysisCER.Rd) and [`AnalyzeLookCER.Rd`](../man/AnalyzeLookCER.Rd) | Regenerate from roxygen; do not edit manually. |
 | [`CER_analysis.md`](CER_analysis.md) | Add a PE non-interactive example and distinguish it from interactive analysis. |
 | [`NEWS.md`](../NEWS.md) and [`DESCRIPTION`](../DESCRIPTION) | Record the user-visible change and review the release-version decision. |

@@ -80,14 +80,3 @@ getPlanAllocatedSamples <- function(SS, allocRatio, info_frac) {
   colnames(ss_plan_cum) <- col_names
   list("IncrementalSamples" = ss_plan_incr, "CumulativeSamples" = ss_plan_cum)
 }
-
-
-
-
-
-
-
-
-
-
-
