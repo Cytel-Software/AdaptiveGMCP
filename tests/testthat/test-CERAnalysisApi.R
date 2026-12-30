@@ -21,15 +21,8 @@ testthat::test_that( "SetupAnalysisCER creates the initial analysis state", {
 
   testthat::expect_s3_class( d, "CERAnalysisState" )
   testthat::expect_false( d$bIsPE )
-  testthat::expect_false( d$bIsPE )
   testthat::expect_equal( dim( d$plan_boundary$Stage1Bdry ), c( 3L, 2L ) )
   testthat::expect_identical( d$lPlanned$plan_boundary, d$plan_boundary )
-  testthat::expect_identical(
-    d$planned_sample_allocation, d$allocation$cumulative
-  )
-  testthat::expect_identical(
-    d$adapted_sample_allocation, d$allocation$cumulative
-  )
   testthat::expect_identical(
     d$planned_sample_allocation, d$allocation$cumulative
   )
@@ -361,7 +354,6 @@ testthat::test_that( "CER plotting uses metadata in the analysis state", {
   testthat::expect_equal( lInitialGraph$G, cState$G )
   testthat::expect_equal( lInitialGraph$Text, cState$plot_text )
   testthat::expect_equal( cState$plot_text, "(H1:EP1,Ctr,trt1),(H2:EP1,Ctr,trt2)" )
-  testthat::expect_equal( cState$plot_text, "(H1:EP1,Ctr,trt1),(H2:EP1,Ctr,trt2)" )
   testthat::expect_equal( lInitialGraph$Title, "Initial Graph" )
 
   cLook1State <- AnalyzeLookCER(
@@ -378,10 +370,6 @@ testthat::test_that( "CER plotting uses metadata in the analysis state", {
   testthat::expect_equal( cState$completed_looks, 0L )
   testthat::expect_false( "cDesign" %in% names( formals( AnalyzeLookCER ) ) )
   testthat::expect_false( "cDesign" %in% names( formals( PlotGraphCER ) ) )
-
-  cState$bIsPE <- NULL
-  cLegacyLook1 <- AnalyzeLookCER( cState, vRawPVals = c( H1 = 0.1, H2 = 0.2 ) )
-  testthat::expect_equal( cLegacyLook1$results$stage1, cLook1State$results$stage1 )
 
   cState$bIsPE <- NULL
   cLegacyLook1 <- AnalyzeLookCER( cState, vRawPVals = c( H1 = 0.1, H2 = 0.2 ) )

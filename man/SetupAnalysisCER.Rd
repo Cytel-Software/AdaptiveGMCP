@@ -26,9 +26,6 @@ SetupAnalysisCER(
   bPlotGraphs = FALSE,
   vFullPopulationSampleSizes = NULL,
   vSubpopulationSampleSizes = NULL
-  bPlotGraphs = FALSE,
-  vFullPopulationSampleSizes = NULL,
-  vSubpopulationSampleSizes = NULL
 )
 }
 \arguments{
@@ -36,7 +33,6 @@ SetupAnalysisCER(
 
 \item{nEps}{Number of endpoints.}
 
-\item{nSampleSize}{Planned total sample size. Ignored for PE setup.}
 \item{nSampleSize}{Planned total sample size. Ignored for PE setup.}
 
 \item{lEpTypes}{Endpoint-type list containing `"Continuous"` or `"Binary"`.
@@ -55,22 +51,13 @@ populations within each endpoint under the null.}
 design with at least one binary endpoint, supply one list entry per
 endpoint; continuous entries may be `NA`. Ignored for continuous-only
 designs.}
-\item{lCtrlProps}{Endpoint-specific binary control arm proportions. For a
-design with at least one binary endpoint, supply one list entry per
-endpoint; continuous entries may be `NA`. Ignored for continuous-only
-designs.}
 
 \item{vAllocRatios}{Arm allocation ratios, control first, followed by
 treatment 1, treatment 2, and so on. Ignored for PE setup.}
-treatment 1, treatment 2, and so on. Ignored for PE setup.}
 
 \item{vWeights}{Initial graph weights. If omitted, equal weights are assigned
 across all hypotheses in the selected mode.}
-\item{vWeights}{Initial graph weights. If omitted, equal weights are assigned
-across all hypotheses in the selected mode.}
 
-\item{mGMatrix}{Initial graph transition matrix. If omitted, a zero matrix is
-created with dimensions matching the selected mode.}
 \item{mGMatrix}{Initial graph transition matrix. If omitted, a zero matrix is
 created with dimensions matching the selected mode.}
 
@@ -111,9 +98,6 @@ Hypotheses are ordered by population (full first), endpoint, then treatment.}
 An initial `CERAnalysisState` object.
 }
 \description{
-For non-PE designs, `SetupAnalysisCER()` normalizes all planning inputs and
-computes the planned allocation, covariance, graph intersections, and CER
-boundaries. It returns
 For non-PE designs, `SetupAnalysisCER()` normalizes all planning inputs and
 computes the planned allocation, covariance, graph intersections, and CER
 boundaries. It returns
