@@ -17,6 +17,12 @@
 
 ## Corrections
 
+* `PlotGraphCER()` now uses the surviving intersection's weights and transitions
+  after analysis, including look-2 strategy updates, instead of a stale graph.
+* Completed population-enrichment CER trials now report that the trial has
+  concluded instead of reporting that look-2 analysis is unavailable.
+* CER results now report conditional errors in the same order as their
+  parametric endpoint subsets.
 * PE CER probability integration now falls back to Genz--Bretz when Miwa rejects
   a singular correlation block, while retaining the existing accuracy check.
 * PE CER probability caching uses bounded dimension buckets and compares the

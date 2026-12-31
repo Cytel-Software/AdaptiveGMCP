@@ -88,6 +88,10 @@ an error if this accuracy cannot be achieved.
 **Review gate:** Look-1 decisions and original conditional-error values,
 including an intersection spanning both populations.
 
+Stage 3 review correction: the look-1 state and plot now use the surviving
+planned intersection's weights and transitions. Regression tests verify
+weight redistribution, removed edges, and an empty graph after all rejections.
+
 ## Stage 4: Look-2 sample sizes and adapted information
 
 | File / function | Planned change and reason |

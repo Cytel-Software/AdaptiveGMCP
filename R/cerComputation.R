@@ -60,7 +60,8 @@ GetPECERConditionalProbability <- function(
 #' @param mvtnorm_algo algorithm to compute multivariate normal probabilities
 #' @param structured Logical; if `TRUE`, return the legacy display table and a
 #'   structured data frame with CER and PCER values. The default preserves the
-#'   legacy `knitr::kable` return value.
+#'   legacy `knitr::kable` return value. CER values follow the order of the
+#'   parametric subsets in `SubSets`.
 #' @param bIsPE Whether the planned design is population-enrichment.
 #' @return The legacy CER display table, or a list containing that table and
 #'   structured values when `structured = TRUE`.
@@ -147,7 +148,7 @@ getCER <- function(b2,WH,p1,test.type,HypoMap,CommonStdDev,
                           stage2sigmaS = stage2sigmaS, mvtnorm_algo = mvtnorm_algo, Conditional = TRUE
             )
           }
-          cerParamGrps <- c(cerParam, cerParamGrps)
+          cerParamGrps <- c(cerParamGrps, cerParam)
         }
       }
     }

@@ -54,7 +54,8 @@ getCER(
 
 \item{structured}{Logical; if `TRUE`, return the legacy display table and a
 structured data frame with CER and PCER values. The default preserves the
-legacy `knitr::kable` return value.}
+legacy `knitr::kable` return value. CER values follow the order of the
+parametric subsets in `SubSets`.}
 
 \item{bIsPE}{Whether the planned design is population-enrichment.}
 }

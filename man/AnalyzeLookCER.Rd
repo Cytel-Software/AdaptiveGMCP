@@ -50,5 +50,6 @@ is used.
 Population-enrichment states support look 1; look-2 analysis is not yet
 available. PE CER/PCER results describe future look-2 crossing probabilities
 under the original planned design, even when a local intersection test has
-already crossed its look-1 boundary.
+already crossed its look-1 boundary. Further analysis of a completed trial
+returns an error.
 }

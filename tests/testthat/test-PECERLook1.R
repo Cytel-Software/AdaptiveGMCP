@@ -13,6 +13,8 @@ testthat::test_that( "PE look 1 uses planned boundaries and reports conditional 
   testthat::expect_identical( cLook1$lPlanned, cPlan$lPlanned )
   testthat::expect_identical( cLook1$planned_sample_allocation, cPlan$allocation$cumulative )
   testthat::expect_false( any( cLook1$current_rejection ) )
+  testthat::expect_equal( unname( cLook1$current_weights ), cPlan$WI )
+  testthat::expect_equal( cLook1$current_G, cPlan$G )
   testthat::expect_false( cLook1$trial_completed )
 
   dfResult <- cLook1$results$stage1$cer_pcer$data
@@ -44,6 +46,15 @@ testthat::test_that( "PE look 1 uses planned boundaries and reports conditional 
   testthat::expect_error(
     AnalyzeLookCER( cLook1, c( H1 = 0.1, H2 = 0.2 ) ),
     "PE CER look-2 analysis is not yet available"
+  )
+  cCompleted <- AnalyzeLookCER( cPlan, c( H1 = 0, H2 = 0 ) )
+  testthat::expect_true( cCompleted$trial_completed )
+  testthat::expect_equal( unname( cCompleted$current_weights ), c( 0, 0 ) )
+  testthat::expect_equal( cCompleted$current_G, matrix( 0, 2, 2 ) )
+  testthat::expect_equal( cCompleted$completion_reason, "all_hypotheses_dropped" )
+  testthat::expect_error(
+    AnalyzeLookCER( cCompleted, c( H1 = 0.1, H2 = 0.2 ) ),
+    "Trial already concluded"
   )
 } )
 
@@ -85,7 +96,9 @@ testthat::test_that( "PE look-1 decisions and graph preserve remaining hypothese
     cPlan <- SetupAnalysisCER(
       nArms = 2, nEps = 1, lEpTypes = list( EP1 = "Continuous" ),
       vFullPopulationSampleSizes = c( 100, 100 ),
-      vSubpopulationSampleSizes = c( 50, 50 )
+      vSubpopulationSampleSizes = c( 50, 50 ),
+      vWeights = c( 0.5, 0.5 ),
+      mGMatrix = matrix( c( 0, 1, 1, 0 ), 2, byrow = TRUE )
     ),
     "PE CER planning is complete"
   )
@@ -97,6 +110,10 @@ testthat::test_that( "PE look-1 decisions and graph preserve remaining hypothese
     PlotGraphCER( cLook1 ), plotGraph = function( ... ) list( ... )
   )
   testthat::expect_equal( unname( lGraph$activeStatus ), c( FALSE, TRUE ) )
+  testthat::expect_equal( cLook1$current_weights, c( H1 = 0, H2 = 1 ) )
+  testthat::expect_equal( cLook1$current_G, matrix( 0, 2, 2 ) )
+  testthat::expect_equal( lGraph$w, c( H1 = 0, H2 = 1 ) )
+  testthat::expect_equal( lGraph$G, matrix( 0, 2, 2 ) )
 } )
 
 testthat::test_that( "PE conditional probabilities handle endpoint indices and limits", {
@@ -127,6 +144,55 @@ testthat::test_that( "PE conditional probabilities handle endpoint indices and l
     PerformStage1Test( bIsPE = TRUE ),
     "PE look-1 analysis requires a precomputed planned design"
   )
+} )
+
+testthat::test_that( "PE conditional probability subsets a later endpoint with unequal overlaps", {
+  vFullSizes <- c( 120, 100, 160 )
+  vSubSizes <- c( 60, 30, 120 )
+  dInfoFraction <- 0.4
+  dfMap <- GetPECERHypoMap( 3, 2, list( "Continuous", "Binary" ) )
+  lSigma <- GetPECERPlannedCorrelation(
+    vFullSizes, vSubSizes, c( dInfoFraction, 1 ), 2, dfMap
+  )
+
+  # Independent covariance of treatment-control differences under common variance.
+  vFullVariance <- 1 / vFullSizes[ 1 ] + 1 / vFullSizes[ -1 ]
+  vSubVariance <- 1 / vSubSizes[ 1 ] + 1 / vSubSizes[ -1 ]
+  dFullCorrelation <- ( 1 / vFullSizes[ 1 ] ) /
+    sqrt( vFullVariance[ 1 ] * vFullVariance[ 2 ] )
+  dCrossTreatmentCorrelation <- ( 1 / vFullSizes[ 1 ] ) /
+    sqrt( vFullVariance[ 1 ] * vSubVariance[ 2 ] )
+  dSameTreatmentCorrelation <- vFullVariance[ 2 ] /
+    sqrt( vFullVariance[ 2 ] * vSubVariance[ 2 ] )
+  mCorrelation <- matrix(
+    c(
+      1, dFullCorrelation, dCrossTreatmentCorrelation,
+      dFullCorrelation, 1, dSameTreatmentCorrelation,
+      dCrossTreatmentCorrelation, dSameTreatmentCorrelation, 1
+    ),
+    nrow = 3, byrow = TRUE
+  )
+  vHypotheses <- c( 3, 4, 8 )
+  vBoundary <- c( 0.014, 0.009, 0.018 )
+  vP <- c( 0.13, 0.28, 0.09 )
+  vUpper <- ( qnorm( vBoundary, lower.tail = FALSE ) -
+    sqrt( dInfoFraction ) * qnorm( vP, lower.tail = FALSE ) ) /
+    sqrt( 1 - dInfoFraction )
+  dExpected <- 1 - as.numeric( mvtnorm::pmvnorm(
+    upper = vUpper, corr = mCorrelation, algorithm = mvtnorm::Miwa( steps = 2048 )
+  ) )
+  testthat::expect_lt( abs(
+    GetPECERConditionalProbability(
+      vHypotheses, vBoundary, vP, lSigma, dfMap, dInfoFraction
+    ) - dExpected
+  ), 1e-5 )
+  vOrder <- c( 3, 1, 2 )
+  testthat::expect_lt( abs(
+    GetPECERConditionalProbability(
+      vHypotheses[ vOrder ], vBoundary[ vOrder ], vP[ vOrder ],
+      lSigma, dfMap, dInfoFraction
+    ) - dExpected
+  ), 1e-5 )
 } )
 
 testthat::test_that( "PE look 1 handles mixed endpoints and zero-weight intersections", {
@@ -187,9 +253,16 @@ testthat::test_that( "PE look 1 keeps endpoint blocks separate in conditional er
       upper = vUpper, corr = mCorrelation, algorithm = mvtnorm::Miwa( steps = 2048 )
     ) ) )
   }, numeric( 1 ) )
+  testthat::expect_identical( dfResult$SubSets[ iJoint ], "P :1,3,2,4,NP:" )
+  testthat::expect_gt( abs( diff( vExpected ) ), 1e-5 )
   testthat::expect_equal( length( dfResult$CER[[ iJoint ]] ), 2L )
   testthat::expect_lt( max( abs(
-    sort( dfResult$CER[[ iJoint ]] ) - sort( vExpected )
+    dfResult$CER[[ iJoint ]] - vExpected
   ) ), 1e-5 )
+  testthat::expect_match(
+    paste( as.character( cLook1$results$stage1$cer_pcer$table ), collapse = "\n" ),
+    paste0( "CER :", paste( round( vExpected, 5 ), collapse = "," ) ),
+    fixed = TRUE
+  )
   testthat::expect_true( is.na( cLook1$Sigma$correlation[ "H1", "H2" ] ) )
 } )

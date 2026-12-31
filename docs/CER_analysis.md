@@ -14,8 +14,8 @@ hypothesis correlation matrix under `Sigma$correlation`, the endpoint-specific
 joint look correlations under `Sigma$SigmaZ`, and the boundaries under
 `plan_boundary`. Cross-endpoint correlations remain unknown.
 For multivariate PE probabilities, planning and look-1 analysis target an estimated absolute
-integration error of at most `1e-5` per probability and reports an error if
-its convergence criteria are not met. This estimate is not a mathematical
+integration error of at most `1e-5` per probability and report an error if
+the convergence criteria are not met. This estimate is not a mathematical
 guarantee.
 
 PE planning assumes common outcome variance across arms and populations within
@@ -27,6 +27,12 @@ conditional future look-2 crossing probabilities for the remaining
 intersections. As in non-PE CER, these are future-crossing probabilities even
 when a local intersection test has already crossed at look 1. PE look-2
 analysis and adaptations are not yet available; setup warns about this limit.
+
+For PE and non-PE analyses, `current_weights` and `current_G` contain the graph
+for the remaining hypotheses after each supported look. `PlotGraphCER()` uses
+these redistributed weights and transitions, including any look-2 strategy
+update. If all hypotheses are rejected or dropped, weights and transitions
+are zero.
 
 ## Non-interactive fixed-sample analysis
 

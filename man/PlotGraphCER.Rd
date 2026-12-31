@@ -16,5 +16,7 @@ PlotGraphCER(cState, strTitle = NULL)
 A visNetwork widget.
 }
 \description{
-Plot a planned or analyzed CER graph
+After analysis, weights and transitions reflect the intersection graph for
+the remaining hypotheses, including any look-2 strategy update. If no
+hypotheses remain, all weights and transitions are zero.
 }
