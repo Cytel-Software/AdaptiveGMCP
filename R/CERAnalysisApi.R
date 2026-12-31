@@ -340,7 +340,8 @@
     prop.ctr = design$prop.ctr,
     t1 = design$info_frac[ 1L ],
     mvtnorm_algo = design$mvtnorm_algo,
-    structured = TRUE
+    structured = TRUE,
+    bIsPE = isTRUE( design$bIsPE )
   ) )
 }
 
@@ -556,7 +557,7 @@
 #'
 #' Population-enrichment setup computes planned allocations, Z-statistic
 #' correlations, and boundaries, but analysis is still under development.
-#' Setup warns that `AnalyzeLookCER()` cannot yet analyze a PE state.
+#' Setup warns that `AnalyzeLookCER()` supports PE look 1 only.
 #' Multivariate PE probability integration targets an estimated absolute error
 #' of at most `1e-5` per probability and errors if its convergence criteria are
 #' not met. The error estimate is not a mathematical guarantee.
@@ -821,7 +822,7 @@ SetupAnalysisCER <- function(
   if( bIsPE )
   {
     warning(
-      "PE CER planning is complete, but analysis is not yet available.",
+      "PE CER planning is complete; look-2 analysis is not yet available.",
       call. = FALSE
     )
   }
@@ -841,7 +842,10 @@ SetupAnalysisCER <- function(
 #' look 1 and does not calculate CER/PCER. Look-2 adaptation arguments
 #' supplied at look 1 are ignored with warnings. No console input or output
 #' is used.
-#' Population-enrichment setup states cannot yet be analyzed.
+#' Population-enrichment states support look 1; look-2 analysis is not yet
+#' available. PE CER/PCER results describe future look-2 crossing probabilities
+#' under the original planned design, even when a local intersection test has
+#' already crossed its look-1 boundary.
 #'
 #' @param cState A `CERAnalysisState` returned by `SetupAnalysisCER()` or a
 #'   preceding `AnalyzeLookCER()` call.
@@ -866,9 +870,9 @@ AnalyzeLookCER <- function(
   {
     stop( "state must be a CERAnalysisState object." )
   }
-  if( isTRUE( cState$bIsPE ) )
+  if( isTRUE( cState$bIsPE ) && cState$completed_looks > 0L )
   {
-    stop( "PE CER analysis is not yet available.", call. = FALSE )
+    stop( "PE CER look-2 analysis is not yet available.", call. = FALSE )
   }
   if( cState$completed_looks == 0L )
   {
@@ -918,7 +922,8 @@ AnalyzeLookCER <- function(
       mvtnorm_algo = cState$mvtnorm_algo,
       userAlphaSpending = cState$userAlphaSpending,
       lPlannedDesign = cState$lPlanned,
-      bFixedSampleAnalysis = length( cState$info_frac ) == 1L
+      bFixedSampleAnalysis = length( cState$info_frac ) == 1L,
+      bIsPE = isTRUE( cState$bIsPE )
     )
     mcpObj$Stage1Obj <- lStage1$Stage1Obj
     mcpObj$AllocSampleSize <- lStage1$Stage1Obj$AllocSampleSize

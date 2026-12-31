@@ -4,6 +4,39 @@
 #
 # --------------------------------------------------------------------------------------------------
 
+# Calculate planned PE look-2 crossing probability for hypothesis indices,
+# boundary p-values, observed p-values, planned correlation, and information
+# fraction. Return the conditional future crossing probability.
+GetPECERConditionalProbability <- function(
+    vHypotheses, vBoundary, vPValues, Sigma, HypoMap, dInfoFraction )
+{
+  vPositive <- which( vBoundary > 0 )
+  if( length( vPositive ) == 0L )
+  {
+    return( 0 )
+  }
+  vHypotheses <- vHypotheses[ vPositive ]
+  vBoundary <- vBoundary[ vPositive ]
+  vPValues <- vPValues[ vPositive ]
+  if( any( vPValues == 0 ) )
+  {
+    return( 1 )
+  }
+  vUpper <- (
+    qnorm( vBoundary, lower.tail = FALSE ) -
+      sqrt( dInfoFraction ) * qnorm( vPValues, lower.tail = FALSE )
+  ) / sqrt( 1 - dInfoFraction )
+  if( length( vUpper ) == 1L )
+  {
+    return( pnorm( vUpper, lower.tail = FALSE ) )
+  }
+  iEndpoint <- unique( HypoMap$Groups[ vHypotheses ] )
+  vGroup <- which( HypoMap$Groups == iEndpoint )
+  vIndices <- match( vHypotheses, vGroup )
+  mCorrelation <- Sigma$SigmaZ[[ iEndpoint ]][ vIndices, vIndices, drop = FALSE ]
+  return( 1 - GetPECERNormalProbability( mCorrelation, vUpper ) )
+}
+
 #' Compute CER for all intersection hypotheses after stage-1 analysis
 #'
 #' This function computes the Conditional Error Rate (CER) for all intersection
@@ -28,18 +61,20 @@
 #' @param structured Logical; if `TRUE`, return the legacy display table and a
 #'   structured data frame with CER and PCER values. The default preserves the
 #'   legacy `knitr::kable` return value.
+#' @param bIsPE Whether the planned design is population-enrichment.
 #' @return The legacy CER display table, or a list containing that table and
 #'   structured values when `structured = TRUE`.
 #' @keywords internal
 getCER <- function(b2,WH,p1,test.type,HypoMap,CommonStdDev,
                    allocRatio,sigma,Sigma,AllocSampleSize,
-                   EpType,prop.ctr, t1, mvtnorm_algo, structured = FALSE){
+                   EpType,prop.ctr, t1, mvtnorm_algo, structured = FALSE,
+                   bIsPE = FALSE){
 
   SUBSETS <- CONDERR <- c()
   CERValues <- vector("list", nrow(WH))
   PCERValues <- vector("list", nrow(WH))
   Stage2Sigma <- NULL
-  if( test.type != "Non-Parametric" )
+  if( !bIsPE && test.type != "Non-Parametric" )
   {
     Stage2Sigma <- getStage2PlanSigma(
       CommonStdDev = CommonStdDev,
@@ -52,8 +87,8 @@ getCER <- function(b2,WH,p1,test.type,HypoMap,CommonStdDev,
     )
   }
 
-  PlanSSHyp <- getHypoSS(SS = AllocSampleSize,
-                         HypoMap = HypoMap)
+  PlanSSHyp <- if( bIsPE ) NULL else getHypoSS(SS = AllocSampleSize,
+                                               HypoMap = HypoMap)
 
   for(hypIDX in 1:nrow(WH)){
     n <- ncol(WH)
@@ -86,26 +121,32 @@ getCER <- function(b2,WH,p1,test.type,HypoMap,CommonStdDev,
           epIDX <- unique(HypoMap[pGrp, ]$Groups)
           wJh <- w1[pGrp]
           aJh <- a2[pGrp]
-          cJ2Ratio <- aJh / wJh
-          if (length(cJ2Ratio) > 1) {
-            cJ2Ratio <- as.numeric(cJ2Ratio)
-            if (max(abs(diff(cJ2Ratio))) > 1E-3) print("Error in Parametric SubGroup")
-          }
-
-          cJ2 <- cJ2Ratio[1]
           pJh <- p1[pGrp]
 
           # Compute Parametric CER based on old weights
-          hypothesesInGroup <- which( HypoMap$Groups == epIDX )
-          withinGroupIndices <- match( pGrp, hypothesesInGroup )
-          stage2sigmaS <- Stage2Sigma$SigmaSIncr[[ epIDX ]][
-            withinGroupIndices, withinGroupIndices
-          ]
-          InfoMatrix <- Sigma$InfoMatrix[[ epIDX ]][ withinGroupIndices, ]
-
-          cerParam <- exitProbStage2Cond(cJ2 = cJ2, p1 = pJh, w = wJh, InfoMatrix = InfoMatrix, 
-                        stage2sigmaS = stage2sigmaS, mvtnorm_algo = mvtnorm_algo, Conditional = TRUE
-          )
+          if( bIsPE )
+          {
+            cerParam <- GetPECERConditionalProbability(
+              pGrp, aJh, pJh, Sigma, HypoMap, t1
+            )
+          } else
+          {
+            cJ2Ratio <- aJh / wJh
+            if (length(cJ2Ratio) > 1) {
+              cJ2Ratio <- as.numeric(cJ2Ratio)
+              if (max(abs(diff(cJ2Ratio))) > 1E-3) print("Error in Parametric SubGroup")
+            }
+            cJ2 <- cJ2Ratio[1]
+            hypothesesInGroup <- which( HypoMap$Groups == epIDX )
+            withinGroupIndices <- match( pGrp, hypothesesInGroup )
+            stage2sigmaS <- Stage2Sigma$SigmaSIncr[[ epIDX ]][
+              withinGroupIndices, withinGroupIndices
+            ]
+            InfoMatrix <- Sigma$InfoMatrix[[ epIDX ]][ withinGroupIndices, ]
+            cerParam <- exitProbStage2Cond(cJ2 = cJ2, p1 = pJh, w = wJh, InfoMatrix = InfoMatrix,
+                          stage2sigmaS = stage2sigmaS, mvtnorm_algo = mvtnorm_algo, Conditional = TRUE
+            )
+          }
           cerParamGrps <- c(cerParam, cerParamGrps)
         }
       }
@@ -121,6 +162,12 @@ getCER <- function(b2,WH,p1,test.type,HypoMap,CommonStdDev,
 
       pcer <- unlist(lapply(seq_along( NParamGrps ), function(x) {
         iHypothesis <- NParamGrps[ x ]
+        if( bIsPE )
+        {
+          return( GetPECERConditionalProbability(
+            iHypothesis, aJh[ x ], pJh[ x ], Sigma, HypoMap, t1
+          ) )
+        }
         getPCER(
           a2 = aJh[ x ], p1 = pJh[ x ],
           ss1 = PlanSSHyp[[ 1L ]][ iHypothesis ],

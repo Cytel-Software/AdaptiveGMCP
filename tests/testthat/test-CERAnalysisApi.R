@@ -34,7 +34,7 @@ testthat::test_that( "SetupAnalysisCER creates the initial analysis state", {
   testthat::expect_false( "p_raw" %in% names( d ) )
 } )
 
-testthat::test_that( "PE CER setup maps populations and blocks unfinished analysis", {
+testthat::test_that( "PE CER setup maps populations and supports fixed-sample analysis", {
   testthat::expect_warning(
     cState <- SetupAnalysisCER(
       vFullPopulationSampleSizes = c( 101, 80, 90 ),
@@ -75,10 +75,9 @@ testthat::test_that( "PE CER setup maps populations and blocks unfinished analys
   testthat::expect_null( cState$SampleSize )
   testthat::expect_null( cState$allocRatio )
   testthat::expect_output( print( cState ), "PE planning complete" )
-  testthat::expect_error(
-    AnalyzeLookCER( cState, vRawPVals = rep( 0.5, 8 ) ),
-    "PE CER analysis is not yet available"
-  )
+  cLook1 <- AnalyzeLookCER( cState, vRawPVals = rep( 0.5, 8 ) )
+  testthat::expect_true( cLook1$trial_completed )
+  testthat::expect_null( cLook1$results$stage1$cer_pcer )
 
   lGraph <- testthat::with_mocked_bindings(
     PlotGraphCER( cState ),

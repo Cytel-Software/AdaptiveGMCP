@@ -6,14 +6,19 @@
 
 # Test stage-1 p-values using the CER design inputs and optional precomputed
 # `lPlannedDesign`. `bFixedSampleAnalysis` selects single-look dimension
-# handling. Return formatted tables and the structured stage-1 analysis.
+# handling; `bIsPE` requires a precomputed PE design. Return formatted tables
+# and the structured stage-1 analysis.
 PerformStage1Test <- function(nArms, nEps, EpType, nLooks, nHypothesis, 
     sigma, prop.ctr, allocRatio, SampleSize, alpha, info_frac, typeOfDesign, 
     deltaWT, deltaPT1, gammaA, des.type, test.type, Stage1Pvalues, HypoMap,
     CommonStdDev, WH, mvtnorm_algo, userAlphaSpending = NULL,
-    lPlannedDesign = NULL, bFixedSampleAnalysis = FALSE) {
+    lPlannedDesign = NULL, bFixedSampleAnalysis = FALSE, bIsPE = FALSE) {
   if( is.null( lPlannedDesign ) )
   {
+    if( bIsPE )
+    {
+      stop( "PE look-1 analysis requires a precomputed planned design." )
+    }
     lPlanned <- ComputeCERPlannedDesign(
       nEps = nEps, nLooks = nLooks, nHypothesis = nHypothesis,
       EpType = EpType, sigma = sigma, prop.ctr = prop.ctr,

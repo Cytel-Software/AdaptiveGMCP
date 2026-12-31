@@ -1,6 +1,6 @@
 # adaptGMCP_CER() api and corresponding non-interactive api
 
-## Population-enrichment planning under development
+## Population-enrichment analysis under development
 
 `SetupAnalysisCER()` plans full-population and subgroup hypotheses, graph
 intersections, sample sizes, Z-statistic correlations, and boundaries for one
@@ -13,16 +13,20 @@ The state exposes the population-specific look-wise sample sizes under
 hypothesis correlation matrix under `Sigma$correlation`, the endpoint-specific
 joint look correlations under `Sigma$SigmaZ`, and the boundaries under
 `plan_boundary`. Cross-endpoint correlations remain unknown.
-For multivariate PE probabilities, planning targets an estimated absolute
+For multivariate PE probabilities, planning and look-1 analysis target an estimated absolute
 integration error of at most `1e-5` per probability and reports an error if
 its convergence criteria are not met. This estimate is not a mathematical
 guarantee.
 
 PE planning assumes common outcome variance across arms and populations within
 each endpoint under the null and ignores `lSigma`. See the help for
-`CalculatePECorrelationMatrix()` for the model assumptions. PE look analysis
-is still under development: setup warns and `AnalyzeLookCER()` rejects the
-returned state.
+`CalculatePECorrelationMatrix()` for the model assumptions. `AnalyzeLookCER()`
+accepts look-1 p-values for a PE state and returns closed-testing decisions.
+For a two-look design, `results$stage1$cer_pcer` contains the original planned
+conditional future look-2 crossing probabilities for the remaining
+intersections. As in non-PE CER, these are future-crossing probabilities even
+when a local intersection test has already crossed at look 1. PE look-2
+analysis and adaptations are not yet available; setup warns about this limit.
 
 ## Non-interactive fixed-sample analysis
 
