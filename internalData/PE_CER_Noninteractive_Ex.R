@@ -48,6 +48,14 @@ design <- SetupAnalysisCER(
 
 print(design)
 
+cLook1 <- AnalyzeLookCER( cState = design, vRawPVals = c(0.21, 0.04, 0.01, 0.0155, 0.02, 0.01, 0.009, 0.003) )
+print(cLook1)
+
+cLook2 <- AnalyzeLookCER( cState = cLook1, vRawPVals = 
+      c( H1 = 0.0021, H2 = 0.04, H3 = 0.001, H4 = 0.0155, H5 = 0.002, H6 = 0.01, H7 = 0.009, H8 = 0.003) )
+print(cLook2)
+
+
 # EXAMPLE 3 #############################################
 # Example: Clinical Trial with Two Doses, Two Endpoints, and a Subpopulation
 # Sec 8.4.2 of Cyrus' book
@@ -95,6 +103,9 @@ design <- SetupAnalysisCER(
 
 print(design)
 
+cLook1 <- AnalyzeLookCER( cState = design, vRawPVals = c(0.21, 0.04, 0.01, 0.0155, 0.02, 0.01, 0.009, 0.003) )
+print(cLook1)
+
 # EXAMPLE 2 #############################################
 # Weights
 wi <- rep(0.25, 4) # Initial weights for the 4 hypotheses
@@ -110,13 +121,22 @@ design <- SetupAnalysisCER(
   lSigma = list(EP1 = c(1, 1, 1)), bCommonStdDev = TRUE,
   lCtrlProps = list(EP1 = NA), vAllocRatios = c(1, 1, 1),
   vWeights = wi, mGMatrix = g, strTestType = "Parametric", 
-  bPlotGraphs = TRUE, dAlpha = alp, vInfoFracts = c(0.6, 1), 
+  bPlotGraphs = TRUE, dAlpha = 0.025, vInfoFracts = c(0.6, 1), 
   vFullPopulationSampleSizes = c(100, 100, 100),
   vSubpopulationSampleSizes = c(50, 50, 50)
 )
 
 cat("\nDesign:")
 print(design)
+
+vP1 <- c( H1 = 0.1, H2 = 0.2, H3 = 0.15, H4 = 0.09 )
+cLook1 <- AnalyzeLookCER( design, vP1 )
+print(cLook1)
+
+vP2 <- c( H1 = 0.004, H2 = 0.1, H3 = 0.015, H4 = 0.03 )
+cLook2 <- AnalyzeLookCER( cLook1, vP2 )
+print(cLook2)
+
 
 # EXAMPLE 1 #############################################
 # Severe oral mucositis example
@@ -155,3 +175,7 @@ design <- SetupAnalysisCER(
     vSubpopulationSampleSizes = c(50, 50, 50))
 
 print(design)
+
+vP1 <- c( H1 = 0.1, H2 = 0.002, H3 = 0.15, H4 = 0.009 )
+cLook1 <- AnalyzeLookCER( design, vP1 )
+print(cLook1)

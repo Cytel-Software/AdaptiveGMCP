@@ -403,7 +403,17 @@
   {
     stop( "state has incompatible transition matrices." )
   }
-  if( !is.data.frame( state$planned_sample_allocation ) ||
+  if( isTRUE( state$bIsPE ) )
+  {
+    lPlanned <- state$planned_sample_allocation
+    if( !is.list( lPlanned ) || !identical( names( lPlanned ), c( "full", "subgroup" ) ) ||
+        !all( vapply( lPlanned, is.data.frame, logical( 1 ) ) ) ||
+        !identical( lapply( lPlanned, colnames ),
+                    lapply( state$allocation$cumulative, colnames ) ) )
+    {
+      stop( "state has incompatible sample allocations." )
+    }
+  } else if( !is.data.frame( state$planned_sample_allocation ) ||
       !identical( colnames( state$planned_sample_allocation ),
                   colnames( state$allocation$cumulative ) ) )
   {
@@ -592,8 +602,9 @@ GetCERCurrentGraph <- function( lGraphs, vHypotheses, vActive )
 #' lost.
 #'
 #' Population-enrichment setup computes planned allocations, Z-statistic
-#' correlations, and boundaries, but analysis is still under development.
-#' Setup warns that `AnalyzeLookCER()` supports PE look 1 only.
+#' correlations, and boundaries. Setup warns that `AnalyzeLookCER()` does not
+#' yet support PE look-2 adaptations; planned, unadapted look-2 analysis is
+#' supported.
 #' Multivariate PE probability integration targets an estimated absolute error
 #' of at most `1e-5` per probability and errors if its convergence criteria are
 #' not met. The error estimate is not a mathematical guarantee.
@@ -858,7 +869,7 @@ SetupAnalysisCER <- function(
   if( bIsPE )
   {
     warning(
-      "PE CER planning is complete; look-2 analysis is not yet available.",
+      "PE CER planning is complete; look-2 adaptations are not yet available.",
       call. = FALSE
     )
   }
@@ -878,8 +889,12 @@ SetupAnalysisCER <- function(
 #' look 1 and does not calculate CER/PCER. Look-2 adaptation arguments
 #' supplied at look 1 are ignored with warnings. No console input or output
 #' is used.
-#' Population-enrichment states support look 1; look-2 analysis is not yet
-#' available. PE CER/PCER results describe future look-2 crossing probabilities
+#' Population-enrichment states support look 1 and planned, unadapted look 2.
+#' PE look 2 uses the planned final sample sizes, the planned look-1
+#' information fraction for every hypothesis, and the planned look-2
+#' boundaries; supplying `vSelectHypo`, `vNewSampleSizes`, `vWeights`, or
+#' `mGMatrix` for PE look 2 returns an error. PE CER/PCER results describe
+#' future look-2 crossing probabilities
 #' under the original planned design, even when a local intersection test has
 #' already crossed its look-1 boundary. Further analysis of a completed trial
 #' returns an error.
@@ -906,11 +921,6 @@ AnalyzeLookCER <- function(
   if( !inherits( cState, "CERAnalysisState" ) )
   {
     stop( "state must be a CERAnalysisState object." )
-  }
-  if( isTRUE( cState$bIsPE ) && cState$completed_looks > 0L &&
-      !isTRUE( cState$trial_completed ) )
-  {
-    stop( "PE CER look-2 analysis is not yet available.", call. = FALSE )
   }
   if( cState$completed_looks == 0L )
   {
@@ -1005,6 +1015,24 @@ AnalyzeLookCER <- function(
   {
     stop( "look must be 2 for the second CER look." )
   }
+  bIsPE <- isTRUE( cState$bIsPE )
+  if( bIsPE )
+  {
+    # PE look 2 currently supports only the planned design; adaptations
+    # require boundary recalibration, which is not yet implemented.
+    vAdaptations <- c( "vSelectHypo", "vNewSampleSizes", "vWeights", "mGMatrix" )[
+      c( !is.null( vSelectHypo ), !is.null( vNewSampleSizes ),
+         !is.null( vWeights ), !is.null( mGMatrix ) )
+    ]
+    if( length( vAdaptations ) > 0L )
+    {
+      stop(
+        "PE CER look-2 adaptations are not yet available; remove ",
+        paste( vAdaptations, collapse = ", " ), ".",
+        call. = FALSE
+      )
+    }
+  }
 
   mcpObj <- .cer_state_mcp( cState )
   mcpObj$CurrentLook <- 2L
@@ -1092,17 +1120,20 @@ AnalyzeLookCER <- function(
     mStage2Allocation[ 2L, setdiff( colnames( mStage2Allocation ), vRequiredArms ) ] <- NA_real_
   }
   mcpObj$Stage2AllocSampleSize <- mStage2Allocation
-  mStage2Increment <- mStage2Allocation
-  mStage2Increment[ 2L, ] <- mStage2Increment[ 2L, ] -
-    mStage2Increment[ 1L, ]
-  mcpObj$Stage2allocRatio <- as.numeric( mStage2Increment[ 2L, ] /
-    mStage2Increment[ 2L, 1L ] )
-  names( mcpObj$Stage2allocRatio ) <- names( cState$allocRatio )
-  vRequiredRatio <- match( vRequiredArms, names( mcpObj$Stage2allocRatio ) )
-  if( any( !is.finite( mcpObj$Stage2allocRatio[ vRequiredRatio ] ) |
-           mcpObj$Stage2allocRatio[ vRequiredRatio ] <= 0 ) )
+  if( !bIsPE )
   {
-    stop( "Stage-2 sample sizes must produce positive allocation ratios." )
+    mStage2Increment <- mStage2Allocation
+    mStage2Increment[ 2L, ] <- mStage2Increment[ 2L, ] -
+      mStage2Increment[ 1L, ]
+    mcpObj$Stage2allocRatio <- as.numeric( mStage2Increment[ 2L, ] /
+      mStage2Increment[ 2L, 1L ] )
+    names( mcpObj$Stage2allocRatio ) <- names( cState$allocRatio )
+    vRequiredRatio <- match( vRequiredArms, names( mcpObj$Stage2allocRatio ) )
+    if( any( !is.finite( mcpObj$Stage2allocRatio[ vRequiredRatio ] ) |
+             mcpObj$Stage2allocRatio[ vRequiredRatio ] <= 0 ) )
+    {
+      stop( "Stage-2 sample sizes must produce positive allocation ratios." )
+    }
   }
 
   bHasStrategyAdaptation <- !is.null( vWeights ) || !is.null( mGMatrix )
@@ -1136,23 +1167,34 @@ AnalyzeLookCER <- function(
     dAdaptedCovariance <- NULL
   }
   mcpObj$p_raw <- addNAPvalue( p_stage2, cState$hypothesis_names )
-  mIncrement <- mcpObj$Stage2AllocSampleSize
-  mIncrement[ 2L, ] <- mIncrement[ 2L, ] - mIncrement[ 1L, ]
   dInfo <- rep( NA_real_, length( cState$hypothesis_names ) )
   names( dInfo ) <- cState$hypothesis_names
   dCumulative <- rep( NA_real_, length( cState$hypothesis_names ) )
   names( dCumulative ) <- cState$hypothesis_names
+  if( !bIsPE )
+  {
+    mIncrement <- mcpObj$Stage2AllocSampleSize
+    mIncrement[ 2L, ] <- mIncrement[ 2L, ] - mIncrement[ 1L, ]
+  }
   for( strHypothesis in mcpObj$IndexSet )
   {
     iHypothesis <- match( strHypothesis, cState$hypothesis_names )
-    iRow <- which( cState$hypothesis_map$Hypothesis == strHypothesis )
-    iTreatment <- cState$hypothesis_map$Treatment[ iRow ]
-    iArm <- c( 1L, iTreatment )
-    dStage1Info <- ( 1 / mIncrement[ 1L, iArm[ 1L ] ] +
-      1 / mIncrement[ 1L, iArm[ 2L ] ] )^(-1)
-    dStage2Info <- ( 1 / mIncrement[ 2L, iArm[ 1L ] ] +
-      1 / mIncrement[ 2L, iArm[ 2L ] ] )^(-1)
-    dInfo[ iHypothesis ] <- dStage1Info / ( dStage1Info + dStage2Info )
+    if( bIsPE )
+    {
+      # Planned PE accrual is proportional to the information fractions, so
+      # every hypothesis uses the planned look-1 fraction.
+      dInfo[ iHypothesis ] <- cState$info_frac[ 1L ]
+    } else
+    {
+      iRow <- which( cState$hypothesis_map$Hypothesis == strHypothesis )
+      iTreatment <- cState$hypothesis_map$Treatment[ iRow ]
+      iArm <- c( 1L, iTreatment )
+      dStage1Info <- ( 1 / mIncrement[ 1L, iArm[ 1L ] ] +
+        1 / mIncrement[ 1L, iArm[ 2L ] ] )^(-1)
+      dStage2Info <- ( 1 / mIncrement[ 2L, iArm[ 1L ] ] +
+        1 / mIncrement[ 2L, iArm[ 2L ] ] )^(-1)
+      dInfo[ iHypothesis ] <- dStage1Info / ( dStage1Info + dStage2Info )
+    }
     # Combine independent stage-wise z statistics into a cumulative p-value
     # using the information fraction implied by the two-stage allocation.
     dCumulative[ iHypothesis ] <- 1 - pnorm(

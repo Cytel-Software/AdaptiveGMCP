@@ -9,8 +9,11 @@
 * PE `SetupAnalysisCER()` now computes unrounded planned sample sizes,
   Z-statistic correlations, and intersection boundaries.
 * PE `AnalyzeLookCER()` now supports look-1 decisions and original planned
-  conditional future crossing probabilities. PE look-2 analysis remains
-  unavailable.
+  conditional future crossing probabilities.
+* PE `AnalyzeLookCER()` now supports planned, unadapted look-2 analysis using
+  the planned final sample sizes, information fraction, and look-2 boundaries.
+  PE look-2 selection, sample-size changes, and graph changes return an error
+  until boundary recalibration is available.
 * PE `SetupAnalysisCER()` requires final per-arm full-population and subgroup
   sample sizes to be integers of at least 4, caps the full-population total at
   1,000,000, and requires at least one participant per arm outside the subgroup.

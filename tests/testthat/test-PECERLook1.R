@@ -43,10 +43,6 @@ testthat::test_that( "PE look 1 uses planned boundaries and reports conditional 
     lower.tail = FALSE
   )
   testthat::expect_equal( dfResult$PCER[[ iSingle ]], unname( dExpectedSingle ) )
-  testthat::expect_error(
-    AnalyzeLookCER( cLook1, c( H1 = 0.1, H2 = 0.2 ) ),
-    "PE CER look-2 analysis is not yet available"
-  )
   cCompleted <- AnalyzeLookCER( cPlan, c( H1 = 0, H2 = 0 ) )
   testthat::expect_true( cCompleted$trial_completed )
   testthat::expect_equal( unname( cCompleted$current_weights ), c( 0, 0 ) )
