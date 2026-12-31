@@ -41,7 +41,9 @@ Unnamed entries are assigned endpoint names automatically.}
 \item{lSigma}{Endpoint-specific arm standard deviations. For a design with
 at least one continuous endpoint, supply one list entry per endpoint;
 continuous entries contain values ordered control, treatment 1, treatment
-2, and so on. Binary entries may be `NA`. Ignored for binary-only designs.}
+2, and so on. Binary entries may be `NA`. Ignored for binary-only and PE
+designs; PE planning assumes common outcome variance across arms and
+populations within each endpoint under the null.}
 
 \item{bCommonStdDev}{Whether treatment standard deviations equal control.}
 
@@ -84,10 +86,14 @@ sequential-design or spending parameter for one look produces a warning.}
 \item{vFullPopulationSampleSizes, vSubpopulationSampleSizes}{Optional planned
 final cumulative sample-size vectors for the full population and nested
 subgroup, respectively. Supply both or neither. Each must contain `nArms`
-finite positive values in control-first arm order; subgroup sizes must be
-strictly smaller than full-population sizes in each arm. The same per-arm
-sample sizes apply across endpoints, and endpoint parameters apply to both
-populations; see [CalculatePECorrelationMatrix()] for model assumptions.
+integer values of at least 4 in control-first arm order. The sum of the
+full-population arm sizes must not exceed 1,000,000, and each subgroup arm
+size must be at least 1 smaller than its corresponding full-population arm.
+The same per-arm sample sizes apply across endpoints, and endpoint
+parameters apply to both populations; see [CalculatePECorrelationMatrix()]
+for model assumptions.
+Planned sample sizes at each look are proportional to `vInfoFracts` and
+are not rounded. Actual look-1 sample sizes are assumed to equal the plan.
 Hypotheses are ordered by population (full first), endpoint, then treatment.}
 }
 \value{
@@ -106,8 +112,10 @@ than one. Its decisions can therefore differ from PC when graph weight is
 lost.
 }
 \details{
-Population-enrichment setup is under development. When both PE sample-size
-vectors are supplied, setup warns and returns an incomplete state containing
-the hypothesis map and graph, but no planned allocation, covariance, or
-boundaries. `AnalyzeLookCER()` cannot analyze this state.
+Population-enrichment setup computes planned allocations, Z-statistic
+correlations, and boundaries, but analysis is still under development.
+Setup warns that `AnalyzeLookCER()` cannot yet analyze a PE state.
+Multivariate PE probability integration targets an estimated absolute error
+of at most `1e-5` per probability and errors if its convergence criteria are
+not met. The error estimate is not a mathematical guarantee.
 }

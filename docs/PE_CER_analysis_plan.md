@@ -1,7 +1,7 @@
 # Draft plan: Non-interactive Population-enrichment CER analysis
 
-Status: Draft for review. This plan does not authorize implementation. Review
-and approve each stage before proceeding to the next.
+Status: Stage 1 is complete. Stage 2 is implemented and verified, and awaits
+review. Review and approve each subsequent stage before implementation.
 
 Related epic: [#231](https://github.com/Cytel-Software/AdaptiveGMCP/issues/231).
 
@@ -15,14 +15,17 @@ Related epic: [#231](https://github.com/Cytel-Software/AdaptiveGMCP/issues/231).
   error. If both are omitted, retain existing non-PE behavior and defaults.
 - In PE mode, ignore `nSampleSize` and `vAllocRatios`. The two vectors added
   for PE describe planned final cumulative sample sizes, ordered control first
-  and then treatment arms. Their lengths must match `nArms`; subgroup sample
-  sizes must be strictly less than full-population sample sizes in each arm.
+  and then treatment arms. Their lengths must match `nArms`; all sizes must be
+  integers of at least 4, the full-population total must not exceed 1,000,000,
+  and each subgroup arm size must be at least 1 smaller than its corresponding
+  full-population arm size.
 - The PE hypothesis order is full population first, subgroup second; within
   each population, order by endpoint and then treatment. Default graph weights
   are equal and the default transition matrix is zero, sized for all PE
   hypotheses.
-- Retain the existing endpoint inputs and handling, assuming they apply to
-  both populations, and adopt the assumptions documented by
+- Retain the existing endpoint types and binary control-proportion handling.
+  Ignore `lSigma` in PE mode and assume common outcome variance across arms
+  and populations within each endpoint under the null, as documented by
   `CalculatePECorrelationMatrix()`. Cross-endpoint correlations remain unknown.
 - Support one or two looks. At setup, planned look-1 population sample sizes are
   final sample sizes multiplied by `vInfoFracts[1]`; retain fractional planned
@@ -46,7 +49,7 @@ Related epic: [#231](https://github.com/Cytel-Software/AdaptiveGMCP/issues/231).
 | File / function | Planned change and reason |
 |---|---|
 | [`SetupAnalysisCER()`](../R/CERAnalysisApi.R) | Add the two optional PE vectors at the end of the signature to preserve positional calls. Determine PE versus non-PE mode and preserve existing non-PE defaults. |
-| `.cer_validate_design_inputs()` in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Validate according to mode. In PE mode, ignore `nSampleSize` and `vAllocRatios`; require a valid PE pair. Validate standard deviations only for designs with continuous endpoints and control proportions only for designs with binary endpoints. |
+| `.cer_validate_design_inputs()` in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Validate according to mode. In PE mode, ignore `nSampleSize`, `vAllocRatios` and `lSigma`; require final integer arm sizes of at least 4, a full-population total no greater than 1,000,000, and at least one participant per arm outside the subgroup. For non-PE designs, validate standard deviations only when continuous endpoints exist. Validate control proportions only when binary endpoints exist. |
 | `SetupAnalysisCER()` graph defaults | Preserve the existing non-PE defaults. After selecting PE mode, use `missing()` separately for `vWeights` and `mGMatrix`; validate dimensions and explicitly supplied graph inputs before initializing omitted values to equal weights and a zero-transition matrix, respectively, sized for all PE hypotheses. Never replace explicitly supplied values. Document the mode-dependent defaults in the API help. |
 | [`GetPECERHypoMap()`](../R/cerConnectedSets.R) | Map each PE hypothesis to population, endpoint and treatment in the approved order using `getHypoMap2()`. Leave existing non-PE mapping unchanged. |
 | [`getPlotText()`](../R/graphPlot.R) | Include population in PE graph descriptions so hypotheses are distinguishable; preserve non-PE text. |
@@ -54,24 +57,25 @@ Related epic: [#231](https://github.com/Cytel-Software/AdaptiveGMCP/issues/231).
 
 **Review gate:** Input rules, graph dimensions, mapping and state representation.
 
-Stage 1 implementation: PE setup returns an explicitly incomplete state with
-no planned allocation, covariance, or boundaries. Setup warns, printing
-identifies the incomplete state, and `AnalyzeLookCER()` rejects it. Stage 2
-planning remains pending.
+Stage 1 initially returned an explicitly incomplete PE state. Stage 2 adds
+planned allocations, correlations, and boundaries; PE look analysis remains
+unavailable until the later stages are implemented.
 
-## Stage 2: Planned correlation, information and boundaries
+## Stage 2: Planned sample sizes, correlations and boundaries
 
 | File / function | Planned change and reason |
 |---|---|
 | [`CalculatePECorrelationMatrix()`](../R/CalculatePECorrelationMatrix.R) | Reuse for the planned PE correlation matrix. Preserve its public contract and PEPC behavior. |
-| [`ComputeCERPlannedDesign()`](../R/cerPlanBoundary.R) | Add a PE-specific planning path to construct proportional look-wise population sample sizes, planned per-hypothesis information and covariance; retain the existing non-PE path. |
-| [`connSets()`](../R/cerConnectedSets.R) | Group full and subgroup hypotheses for the same endpoint into known-correlation blocks. Keep cross-endpoint correlations unknown; do not replace them with zero. |
-| [`exitProbParamStage1()`](../R/cerTotalCrossingProbFuns.R) and [`exitProbStage2()`](../R/cerBoundaryParametric.R) | Make covariance indexing respect the PE map: hypotheses for one endpoint are not necessarily contiguous in global order. Preserve existing non-PE behavior. |
-| [`planBdryCER()`](../R/cerPlanBoundary.R) | Use PE information and known-correlation blocks for fixed-sample and two-look intersection boundaries. |
+| [`ComputePECERPlannedDesign()`](../R/cerPlanBoundary.R) | Construct proportional look-wise population sample sizes and joint Z-statistic correlations without absolute information or score-scale covariance; retain the existing non-PE planning path. |
+| [`connSets()`](../R/cerConnectedSets.R) | Reuse endpoint group identifiers to group full and subgroup hypotheses. Keep cross-endpoint correlations unknown; do not replace them with zero. |
+| `ExitPECERProbability()` in [`cerPlanBoundary.R`](../R/cerPlanBoundary.R) | Compute Z-scale boundary-crossing probabilities using endpoint-relative indices even when hypotheses are not contiguous in global order. Preserve existing non-PE probability functions. |
+| [`planBdryCER()`](../R/cerPlanBoundary.R) | Reuse intersection calibration with PE Z correlations for fixed-sample and two-look boundaries. |
 
 **Review gate:** Planned matrices, hypothesis ordering, boundary calculations
 and cross-endpoint treatment. Verify against independently calculated small
-examples.
+examples, including near-identical populations. Target an estimated absolute
+integration error no greater than `1e-5` per multivariate probability; report
+an error if this accuracy cannot be achieved.
 
 ## Stage 3: Look 1 and original conditional error
 
