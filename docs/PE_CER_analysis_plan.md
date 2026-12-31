@@ -1,7 +1,7 @@
 # Draft plan: Non-interactive Population-enrichment CER analysis
 
-Status: Stage 1 is complete. Stage 2 is implemented and verified, and awaits
-review. Review and approve each subsequent stage before implementation.
+Status: Stages 1 and 2 are complete. Stage 3 is implemented and verified, and
+awaits review. Review and approve each subsequent stage before implementation.
 
 Related epic: [#231](https://github.com/Cytel-Software/AdaptiveGMCP/issues/231).
 
@@ -57,9 +57,8 @@ Related epic: [#231](https://github.com/Cytel-Software/AdaptiveGMCP/issues/231).
 
 **Review gate:** Input rules, graph dimensions, mapping and state representation.
 
-Stage 1 initially returned an explicitly incomplete PE state. Stage 2 adds
-planned allocations, correlations, and boundaries; PE look analysis remains
-unavailable until the later stages are implemented.
+Stage 1 initially returned an explicitly incomplete PE state. Stage 2 added
+planned allocations, correlations, and boundaries.
 
 ## Stage 2: Planned sample sizes, correlations and boundaries
 
@@ -82,12 +81,16 @@ an error if this accuracy cannot be achieved.
 | File / function | Planned change and reason |
 |---|---|
 | [`AnalyzeLookCER()`](../R/CERAnalysisApi.R), look-1 path | Reuse the PE planned design and boundaries, accept p-values in the approved hypothesis order, and preserve the original planned information for later use. |
-| [`PerformStage1Test()`](../R/cerStage1Analysis.R) | Ensure it consumes the precomputed PE design correctly without changing interactive CER behavior. |
-| [`getCER()` and `getStage2PlanSigma()`](../R/cerComputation.R) | Calculate original-design CER/PCER using planned PE covariance and information, including intersections across populations. |
-| [`getHypoSS()`](../R/cerAdaptBoundary.R) and [`getPCER()`](../R/cerBoundaryNonParametric.R) | Review PE-specific information inputs for singleton components; avoid representing population-specific information solely by non-PE arm totals. |
+| [`PerformStage1Test()`](../R/cerStage1Analysis.R) | Consume the precomputed PE design and error if it is missing; retain the existing non-PE planning fallback and interactive CER behavior. |
+| [`getCER()`](../R/cerComputation.R) | Calculate original-design CER/PCER using planned PE Z correlations and the information fraction, including intersections across populations. Report future look-2 crossing probabilities even when a local intersection already crossed at look 1, matching non-PE behavior. |
+| [`getStage2PlanSigma()`](../R/cerComputation.R), [`getHypoSS()`](../R/cerAdaptBoundary.R) and [`getPCER()`](../R/cerBoundaryNonParametric.R) | Preserve the non-PE path. PE conditional probabilities do not require absolute information or score-scale covariance. |
 
 **Review gate:** Look-1 decisions and original conditional-error values,
 including an intersection spanning both populations.
+
+Stage 3 review correction: the look-1 state and plot now use the surviving
+planned intersection's weights and transitions. Regression tests verify
+weight redistribution, removed edges, and an empty graph after all rejections.
 
 ## Stage 4: Look-2 sample sizes and adapted information
 

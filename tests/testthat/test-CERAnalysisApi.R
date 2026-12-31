@@ -34,7 +34,7 @@ testthat::test_that( "SetupAnalysisCER creates the initial analysis state", {
   testthat::expect_false( "p_raw" %in% names( d ) )
 } )
 
-testthat::test_that( "PE CER setup maps populations and blocks unfinished analysis", {
+testthat::test_that( "PE CER setup maps populations and supports fixed-sample analysis", {
   testthat::expect_warning(
     cState <- SetupAnalysisCER(
       vFullPopulationSampleSizes = c( 101, 80, 90 ),
@@ -75,9 +75,12 @@ testthat::test_that( "PE CER setup maps populations and blocks unfinished analys
   testthat::expect_null( cState$SampleSize )
   testthat::expect_null( cState$allocRatio )
   testthat::expect_output( print( cState ), "PE planning complete" )
+  cLook1 <- AnalyzeLookCER( cState, vRawPVals = rep( 0.5, 8 ) )
+  testthat::expect_true( cLook1$trial_completed )
+  testthat::expect_null( cLook1$results$stage1$cer_pcer )
   testthat::expect_error(
-    AnalyzeLookCER( cState, vRawPVals = rep( 0.5, 8 ) ),
-    "PE CER analysis is not yet available"
+    AnalyzeLookCER( cLook1, vRawPVals = rep( 0.5, 8 ) ),
+    "Trial already concluded"
   )
 
   lGraph <- testthat::with_mocked_bindings(
@@ -419,7 +422,31 @@ testthat::test_that( "CER plotting uses metadata in the analysis state", {
   testthat::expect_equal(
     lLook1Graph$Title, "Graph After Stage 1 analysis"
   )
-  testthat::expect_equal( lLook1Graph$G, cLook1State$current_G )
+  testthat::expect_equal( unname( lLook1Graph$w ), c( 0.5, 0.5 ) )
+  testthat::expect_equal( lLook1Graph$G, cState$G )
+  cRejected <- AnalyzeLookCER( cState, c( H1 = 0, H2 = 0.9 ) )
+  lRejectedGraph <- testthat::with_mocked_bindings(
+    PlotGraphCER( cRejected ), plotGraph = function( ... ) list( ... )
+  )
+  testthat::expect_equal( cRejected$current_weights, c( H1 = 0, H2 = 1 ) )
+  testthat::expect_equal( cRejected$current_G, matrix( 0, 2, 2 ) )
+  testthat::expect_equal( lRejectedGraph$w, c( H1 = 0, H2 = 1 ) )
+  testthat::expect_equal( lRejectedGraph$G, matrix( 0, 2, 2 ) )
+
+  cLook2 <- AnalyzeLookCER( cLook1State, c( H1 = 0, H2 = 0.9 ) )
+  testthat::expect_equal( cLook2$current_rejection, c( H1 = TRUE, H2 = FALSE ) )
+  testthat::expect_equal( cLook2$current_weights, c( H1 = 0, H2 = 1 ) )
+  testthat::expect_equal( cLook2$current_G, matrix( 0, 2, 2 ) )
+  cCompleted <- AnalyzeLookCER( cLook1State, c( H1 = 0, H2 = 0 ) )
+  testthat::expect_equal( unname( cCompleted$current_weights ), c( 0, 0 ) )
+  testthat::expect_equal( cCompleted$current_G, matrix( 0, 2, 2 ) )
+
+  cDropped <- AnalyzeLookCER(
+    cLook1State, numeric( 0 ), vSelectHypo = character( 0 )
+  )
+  testthat::expect_true( all( cDropped$dropped_hypotheses ) )
+  testthat::expect_equal( unname( cDropped$current_weights ), c( 0, 0 ) )
+  testthat::expect_equal( cDropped$current_G, matrix( 0, 2, 2 ) )
   testthat::expect_equal( cState$completed_looks, 0L )
   testthat::expect_false( "cDesign" %in% names( formals( AnalyzeLookCER ) ) )
   testthat::expect_false( "cDesign" %in% names( formals( PlotGraphCER ) ) )
@@ -603,6 +630,31 @@ testthat::test_that( "CER API applies selection, sample size, and strategy updat
     ),
     tolerance = 1e-12
   )
+  testthat::expect_equal( unname( state2$current_weights ), rep( 0, 4 ) )
+  testthat::expect_equal( state2$current_G, matrix( 0, 4, 4 ) )
+
+  state2Surviving <- AnalyzeLookCER(
+    state1, vRawPVals = c( H2 = 0.9, H4 = 0.9 ),
+    vSelectHypo = c( "H2", "H4" ),
+    vWeights = c( H2 = 0.5, H4 = 0.5 ),
+    mGMatrix = matrix( c( 0, 1, 1, 0 ), 2, byrow = TRUE )
+  )
+  mExpectedGraph <- matrix( 0, 4, 4 )
+  mExpectedGraph[ 2, 4 ] <- mExpectedGraph[ 4, 2 ] <- 1
+  testthat::expect_equal(
+    state2Surviving$current_weights, c( H1 = 0, H2 = 0.5, H3 = 0, H4 = 0.5 )
+  )
+  testthat::expect_equal( state2Surviving$current_G, mExpectedGraph )
+  state2Rejected <- AnalyzeLookCER(
+    state1, vRawPVals = c( H2 = 0, H4 = 0.9 ),
+    vSelectHypo = c( "H2", "H4" ),
+    vWeights = c( H2 = 0.5, H4 = 0.5 ),
+    mGMatrix = matrix( c( 0, 1, 1, 0 ), 2, byrow = TRUE )
+  )
+  testthat::expect_equal(
+    state2Rejected$current_weights, c( H1 = 0, H2 = 0, H3 = 0, H4 = 1 )
+  )
+  testthat::expect_equal( state2Rejected$current_G, matrix( 0, 4, 4 ) )
 } )
 
 testthat::test_that( "CER API ignores sample-size adaptation names", {
@@ -742,6 +794,42 @@ testthat::test_that( "CER computes later endpoint covariance rows within group",
     state$results$stage1$cer_pcer$data$SubSets == "P :4,5,6,NP:"
   ][[ 1L ]]
   testthat::expect_equal( vEndpoint2, vEndpoint1, tolerance = 1e-8 )
+} )
+
+testthat::test_that( "CER reports conditional errors in endpoint group order", {
+  cPlan <- SetupAnalysisCER(
+    nArms = 3, nEps = 2, nSampleSize = 300,
+    lEpTypes = list( EP1 = "Continuous", EP2 = "Continuous" ),
+    lSigma = list( EP1 = rep( 1, 3 ), EP2 = rep( 1, 3 ) ),
+    vAllocRatios = c( 1, 1, 1 ),
+    vWeights = rep( 0.25, 4 ), mGMatrix = matrix( 0, 4, 4 ),
+    strTestType = "Parametric"
+  )
+  vP <- c( H1 = 0.1, H2 = 0.2, H3 = 0.3, H4 = 0.4 )
+  cLook1 <- AnalyzeLookCER( cPlan, vP )
+  dfResult <- cLook1$results$stage1$cer_pcer$data
+  iJoint <- which( dfResult$Hypotheses == "H1,H2,H3,H4" )
+  iPlan <- which( rowSums( cPlan$planned_intersection_weights[ , 1:4 ] ) == 4 )
+  vBoundary <- cPlan$plan_boundary$Stage2Bdry[ iPlan, ]
+  mCorrelation <- matrix( c( 1, 0.5, 0.5, 1 ), 2, 2 )
+  dFraction <- cPlan$info_frac[ 1 ]
+  vExpected <- vapply( list( c( 1, 2 ), c( 3, 4 ) ), function( vIndices )
+  {
+    vUpper <- ( qnorm( vBoundary[ vIndices ], lower.tail = FALSE ) -
+      sqrt( dFraction ) * qnorm( vP[ vIndices ], lower.tail = FALSE ) ) /
+      sqrt( 1 - dFraction )
+    return( 1 - as.numeric( mvtnorm::pmvnorm(
+      upper = vUpper, corr = mCorrelation, algorithm = mvtnorm::Miwa( steps = 2048 )
+    ) ) )
+  }, numeric( 1 ) )
+  testthat::expect_identical( dfResult$SubSets[ iJoint ], "P :1,2,3,4,NP:" )
+  testthat::expect_gt( abs( diff( vExpected ) ), 1e-5 )
+  testthat::expect_lt( max( abs( dfResult$CER[[ iJoint ]] - vExpected ) ), 1e-5 )
+  testthat::expect_match(
+    paste( as.character( cLook1$results$stage1$cer_pcer$table ), collapse = "\n" ),
+    paste0( "CER :", paste( round( vExpected, 5 ), collapse = "," ) ),
+    fixed = TRUE
+  )
 } )
 
 testthat::test_that( "CER indexes non-parametric PCER by hypothesis", {

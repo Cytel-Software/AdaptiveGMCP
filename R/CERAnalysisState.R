@@ -54,7 +54,7 @@ print.CERAnalysisState <- function( x, ... )
         print( x$vSubpopulationSampleSizes )
       } else
       {
-        cat( "- PE planning complete; analysis unavailable.\n" )
+        cat( "- PE planning complete; look-2 analysis unavailable.\n" )
         cat( "\nPlanned cumulative full-population sample sizes:\n" )
         print( x$allocation$cumulative$full )
         cat( "\nPlanned cumulative subgroup sample sizes:\n" )

@@ -340,7 +340,8 @@
     prop.ctr = design$prop.ctr,
     t1 = design$info_frac[ 1L ],
     mvtnorm_algo = design$mvtnorm_algo,
-    structured = TRUE
+    structured = TRUE,
+    bIsPE = isTRUE( design$bIsPE )
   ) )
 }
 
@@ -460,6 +461,39 @@
   ) ) )
 }
 
+# Select the graph for `vActive` from `lGraphs` intersection metadata.
+# Return weights and edges embedded in the full `vHypotheses` order, with
+# zero weights and edges when no hypotheses remain.
+GetCERCurrentGraph <- function( lGraphs, vHypotheses, vActive )
+{
+  vWeights <- setNames( rep( 0, length( vHypotheses ) ), vHypotheses )
+  mGraph <- matrix( 0, length( vHypotheses ), length( vHypotheses ) )
+  if( length( vActive ) == 0L )
+  {
+    return( list( weights = vWeights, G = mGraph ) )
+  }
+  if( !all( vActive %in% lGraphs$HypothesisName ) ||
+      !all( lGraphs$HypothesisName %in% vHypotheses ) )
+  {
+    stop( "Current CER graph hypotheses do not match the analysis state." )
+  }
+  strIntersection <- paste(
+    as.integer( lGraphs$HypothesisName %in% vActive ), collapse = ""
+  )
+  iGraph <- which( lGraphs$IntersectIDX == strIntersection )
+  if( length( iGraph ) != 1L )
+  {
+    stop( "Current CER graph must match exactly one surviving intersection." )
+  }
+  vGraphIndices <- match( lGraphs$HypothesisName, vHypotheses )
+  vWeightColumns <- paste0( "Weight", get_numeric_part( lGraphs$HypothesisName ) )
+  vWeights[ vGraphIndices ] <- as.numeric( unlist(
+    lGraphs$IntersectionWeights[ iGraph, vWeightColumns, drop = FALSE ]
+  ) )
+  mGraph[ vGraphIndices, vGraphIndices ] <- lGraphs$Edges[[ iGraph ]]
+  return( list( weights = vWeights, G = mGraph ) )
+}
+
 # Convert `design`, the look-1 MCP object `mcpObj`, stage-1 result `stage1`,
 # and structured CER result `cer_result` into the state object used to
 # continue the trial. Return the updated CERAnalysisState with look-1 history.
@@ -474,6 +508,9 @@
   mcpObj$rej_flag_Prev <- vRejected
   mcpObj$rej_flag_Curr <- vRejected
   mcpObj$IndexSet <- vActive
+  lCurrentGraph <- GetCERCurrentGraph(
+    mcpObj$allGraphs, design$hypothesis_names, vActive
+  )
 
   # Keep both the current analysis fields and user-facing results so later
   # calls can resume without recomputing look 1.
@@ -493,8 +530,8 @@
     all_graphs = mcpObj$allGraphs,
     all_graphs_previous = mcpObj$allGraphs,
     allGraphs = mcpObj$allGraphs,
-    current_weights = design$WI,
-    current_G = design$G,
+    current_weights = lCurrentGraph$weights,
+    current_G = lCurrentGraph$G,
     p_stage1 = mcpObj$p_raw_stage1,
     incremental_stage2_pvalues = NULL,
     cumulative_stage2_pvalues = NULL,
@@ -556,7 +593,7 @@
 #'
 #' Population-enrichment setup computes planned allocations, Z-statistic
 #' correlations, and boundaries, but analysis is still under development.
-#' Setup warns that `AnalyzeLookCER()` cannot yet analyze a PE state.
+#' Setup warns that `AnalyzeLookCER()` supports PE look 1 only.
 #' Multivariate PE probability integration targets an estimated absolute error
 #' of at most `1e-5` per probability and errors if its convergence criteria are
 #' not met. The error estimate is not a mathematical guarantee.
@@ -821,7 +858,7 @@ SetupAnalysisCER <- function(
   if( bIsPE )
   {
     warning(
-      "PE CER planning is complete, but analysis is not yet available.",
+      "PE CER planning is complete; look-2 analysis is not yet available.",
       call. = FALSE
     )
   }
@@ -841,7 +878,11 @@ SetupAnalysisCER <- function(
 #' look 1 and does not calculate CER/PCER. Look-2 adaptation arguments
 #' supplied at look 1 are ignored with warnings. No console input or output
 #' is used.
-#' Population-enrichment setup states cannot yet be analyzed.
+#' Population-enrichment states support look 1; look-2 analysis is not yet
+#' available. PE CER/PCER results describe future look-2 crossing probabilities
+#' under the original planned design, even when a local intersection test has
+#' already crossed its look-1 boundary. Further analysis of a completed trial
+#' returns an error.
 #'
 #' @param cState A `CERAnalysisState` returned by `SetupAnalysisCER()` or a
 #'   preceding `AnalyzeLookCER()` call.
@@ -866,9 +907,10 @@ AnalyzeLookCER <- function(
   {
     stop( "state must be a CERAnalysisState object." )
   }
-  if( isTRUE( cState$bIsPE ) )
+  if( isTRUE( cState$bIsPE ) && cState$completed_looks > 0L &&
+      !isTRUE( cState$trial_completed ) )
   {
-    stop( "PE CER analysis is not yet available.", call. = FALSE )
+    stop( "PE CER look-2 analysis is not yet available.", call. = FALSE )
   }
   if( cState$completed_looks == 0L )
   {
@@ -918,7 +960,8 @@ AnalyzeLookCER <- function(
       mvtnorm_algo = cState$mvtnorm_algo,
       userAlphaSpending = cState$userAlphaSpending,
       lPlannedDesign = cState$lPlanned,
-      bFixedSampleAnalysis = length( cState$info_frac ) == 1L
+      bFixedSampleAnalysis = length( cState$info_frac ) == 1L,
+      bIsPE = isTRUE( cState$bIsPE )
     )
     mcpObj$Stage1Obj <- lStage1$Stage1Obj
     mcpObj$AllocSampleSize <- lStage1$Stage1Obj$AllocSampleSize
@@ -978,6 +1021,12 @@ AnalyzeLookCER <- function(
       cState$completion_reason <- "all_hypotheses_dropped"
       cState$selected_hypotheses <- character( 0 )
       cState$active_hypotheses <- character( 0 )
+      cState$dropped_hypotheses <- !cState$current_rejection
+      lCurrentGraph <- GetCERCurrentGraph(
+        mcpObj$allGraphs, cState$hypothesis_names, character( 0 )
+      )
+      cState$current_weights <- lCurrentGraph$weights
+      cState$current_G <- lCurrentGraph$G
       cState$look_history[[ 2L ]] <- list(
         look = 2L, inputs = list( selection = vSelectHypo ),
         decisions = list( active_hypotheses = character( 0 ) ),
@@ -1141,21 +1190,11 @@ AnalyzeLookCER <- function(
   cState$all_graphs_previous <- mcpObj$allGraphsPrev
   cState$all_graphs <- mcpObj$allGraphs
   cState$allGraphs <- mcpObj$allGraphs
-  if( bHasStrategyAdaptation )
-  {
-    vFullWeights <- rep( 0, length( cState$hypothesis_names ) )
-    vFullWeights[ get_numeric_part( names( mcpObj$newWeights ) ) ] <-
-      as.numeric( mcpObj$newWeights )
-    cState$current_weights <- vFullWeights
-    names( cState$current_weights ) <- cState$hypothesis_names
-    mFullGraph <- matrix(
-      0, nrow = length( cState$hypothesis_names ),
-      ncol = length( cState$hypothesis_names )
-    )
-    vActiveIndex <- match( mcpObj$IndexSet, cState$hypothesis_names )
-    mFullGraph[ vActiveIndex, vActiveIndex ] <- mcpObj$newG
-    cState$current_G <- mFullGraph
-  }
+  lCurrentGraph <- GetCERCurrentGraph(
+    mcpObj$allGraphs, cState$hypothesis_names, vActive
+  )
+  cState$current_weights <- lCurrentGraph$weights
+  cState$current_G <- lCurrentGraph$G
   cState$adapted_sample_allocation <- mcpObj$Stage2AllocSampleSize
   cState$adapted_alloc_ratio <- mcpObj$Stage2allocRatio
   cState$adapted_covariance <- dAdaptedCovariance
@@ -1229,6 +1268,10 @@ AnalyzeLookCER <- function(
 }
 
 #' Plot a planned or analyzed CER graph
+#'
+#' After analysis, weights and transitions reflect the intersection graph for
+#' the remaining hypotheses, including any look-2 strategy update. If no
+#' hypotheses remain, all weights and transitions are zero.
 #'
 #' @param cState A `CERAnalysisState` returned by `SetupAnalysisCER()` or
 #'   `AnalyzeLookCER()`.

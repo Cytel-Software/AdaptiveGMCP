@@ -7,14 +7,22 @@
 * `SetupAnalysisCER()` no longer requires endpoint-irrelevant standard deviation
   or control proportion lists for single-type endpoint designs.
 * PE `SetupAnalysisCER()` now computes unrounded planned sample sizes,
-  Z-statistic correlations, and intersection boundaries. PE look analysis
-  remains unavailable.
+  Z-statistic correlations, and intersection boundaries.
+* PE `AnalyzeLookCER()` now supports look-1 decisions and original planned
+  conditional future crossing probabilities. PE look-2 analysis remains
+  unavailable.
 * PE `SetupAnalysisCER()` requires final per-arm full-population and subgroup
   sample sizes to be integers of at least 4, caps the full-population total at
   1,000,000, and requires at least one participant per arm outside the subgroup.
 
 ## Corrections
 
+* `PlotGraphCER()` now uses the surviving intersection's weights and transitions
+  after analysis, including look-2 strategy updates, instead of a stale graph.
+* Completed population-enrichment CER trials now report that the trial has
+  concluded instead of reporting that look-2 analysis is unavailable.
+* CER results now report conditional errors in the same order as their
+  parametric endpoint subsets.
 * PE CER probability integration now falls back to Genz--Bretz when Miwa rejects
   a singular correlation block, while retaining the existing accuracy check.
 * PE CER probability caching uses bounded dimension buckets and compares the

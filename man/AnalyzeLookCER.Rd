@@ -47,5 +47,9 @@ order before CER boundary recalibration. A one-look design completes after
 look 1 and does not calculate CER/PCER. Look-2 adaptation arguments
 supplied at look 1 are ignored with warnings. No console input or output
 is used.
-Population-enrichment setup states cannot yet be analyzed.
+Population-enrichment states support look 1; look-2 analysis is not yet
+available. PE CER/PCER results describe future look-2 crossing probabilities
+under the original planned design, even when a local intersection test has
+already crossed its look-1 boundary. Further analysis of a completed trial
+returns an error.
 }
