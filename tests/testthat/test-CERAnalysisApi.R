@@ -219,7 +219,7 @@ testthat::test_that( "PE CER setup validates paired sample sizes", {
       vFullPopulationSampleSizes = c( 100, 100, 100 ),
       vSubpopulationSampleSizes = c( 50, 50, 100 )
     ),
-    "strictly less"
+    "at least 1 less"
   )
   testthat::expect_error(
     SetupAnalysisCER(
@@ -243,6 +243,59 @@ testthat::test_that( "PE CER setup validates paired sample sizes", {
       vSubpopulationSampleSizes = c( 50, 50, 50 )
     ),
     "nEps must be a single integer"
+  )
+} )
+
+testthat::test_that( "PE CER final sample sizes satisfy planning limits", {
+  testthat::expect_invisible(
+    .cer_validate_pe_final_sample_sizes(
+      c( 999990, 5, 5 ), c( 999989, 4, 4 )
+    )
+  )
+
+  testthat::expect_error(
+    .cer_validate_pe_final_sample_sizes(
+      c( 100.5, 80, 90 ), c( 50, 40, 35 )
+    ),
+    "must be integers"
+  )
+  testthat::expect_error(
+    .cer_validate_pe_final_sample_sizes(
+      c( 100, 80, 90 ), c( 50, 3, 35 )
+    ),
+    ">= 4"
+  )
+  testthat::expect_error(
+    .cer_validate_pe_final_sample_sizes(
+      c( 3, 5, 5 ), c( 2, 4, 4 )
+    ),
+    ">= 4"
+  )
+  testthat::expect_error(
+    .cer_validate_pe_final_sample_sizes(
+      c( 500001, 499996, 4 ), c( 500000, 499995, 4 )
+    ),
+    "<= 1000000"
+  )
+  testthat::expect_error(
+    .cer_validate_pe_final_sample_sizes(
+      c( 100, 80, 90 ), c( 99, 79, 90 )
+    ),
+    "at least 1 less"
+  )
+  testthat::expect_error(
+    SetupAnalysisCER(
+      vFullPopulationSampleSizes = c( 100.5, 80, 90 ),
+      vSubpopulationSampleSizes = c( 50, 40, 35 )
+    ),
+    "must be integers"
+  )
+  testthat::expect_error(
+    SetupAnalysisCER(
+    vFullPopulationSampleSizes = c( 100, 80, 90 ),
+    vSubpopulationSampleSizes = c( 50, 40.5, 35 )
+    ),
+    "must be integers"
   )
 } )
 

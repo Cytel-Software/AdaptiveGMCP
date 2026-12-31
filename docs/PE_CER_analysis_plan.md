@@ -15,8 +15,10 @@ Related epic: [#231](https://github.com/Cytel-Software/AdaptiveGMCP/issues/231).
   error. If both are omitted, retain existing non-PE behavior and defaults.
 - In PE mode, ignore `nSampleSize` and `vAllocRatios`. The two vectors added
   for PE describe planned final cumulative sample sizes, ordered control first
-  and then treatment arms. Their lengths must match `nArms`; subgroup sample
-  sizes must be strictly less than full-population sample sizes in each arm.
+  and then treatment arms. Their lengths must match `nArms`; all sizes must be
+  integers of at least 4, the full-population total must not exceed 1,000,000,
+  and each subgroup arm size must be at least 1 smaller than its corresponding
+  full-population arm size.
 - The PE hypothesis order is full population first, subgroup second; within
   each population, order by endpoint and then treatment. Default graph weights
   are equal and the default transition matrix is zero, sized for all PE
@@ -47,7 +49,7 @@ Related epic: [#231](https://github.com/Cytel-Software/AdaptiveGMCP/issues/231).
 | File / function | Planned change and reason |
 |---|---|
 | [`SetupAnalysisCER()`](../R/CERAnalysisApi.R) | Add the two optional PE vectors at the end of the signature to preserve positional calls. Determine PE versus non-PE mode and preserve existing non-PE defaults. |
-| `.cer_validate_design_inputs()` in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Validate according to mode. In PE mode, ignore `nSampleSize`, `vAllocRatios` and `lSigma`; require a valid PE pair. For non-PE designs, validate standard deviations only when continuous endpoints exist. Validate control proportions only when binary endpoints exist. |
+| `.cer_validate_design_inputs()` in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Validate according to mode. In PE mode, ignore `nSampleSize`, `vAllocRatios` and `lSigma`; require final integer arm sizes of at least 4, a full-population total no greater than 1,000,000, and at least one participant per arm outside the subgroup. For non-PE designs, validate standard deviations only when continuous endpoints exist. Validate control proportions only when binary endpoints exist. |
 | `SetupAnalysisCER()` graph defaults | Preserve the existing non-PE defaults. After selecting PE mode, use `missing()` separately for `vWeights` and `mGMatrix`; validate dimensions and explicitly supplied graph inputs before initializing omitted values to equal weights and a zero-transition matrix, respectively, sized for all PE hypotheses. Never replace explicitly supplied values. Document the mode-dependent defaults in the API help. |
 | [`GetPECERHypoMap()`](../R/cerConnectedSets.R) | Map each PE hypothesis to population, endpoint and treatment in the approved order using `getHypoMap2()`. Leave existing non-PE mapping unchanged. |
 | [`getPlotText()`](../R/graphPlot.R) | Include population in PE graph descriptions so hypotheses are distinguishable; preserve non-PE text. |

@@ -9,6 +9,18 @@
 * PE `SetupAnalysisCER()` now computes unrounded planned sample sizes,
   Z-statistic correlations, and intersection boundaries. PE look analysis
   remains unavailable.
+* PE `SetupAnalysisCER()` requires final per-arm full-population and subgroup
+  sample sizes to be integers of at least 4, caps the full-population total at
+  1,000,000, and requires at least one participant per arm outside the subgroup.
+
+## Corrections
+
+* PE CER probability integration now falls back to Genz--Bretz when Miwa rejects
+  a singular correlation block, while retaining the existing accuracy check.
+* PE CER probability caching uses bounded dimension buckets and compares the
+  full correlation matrix and limits, avoiding oversized environment names.
+* PE first-look boundary calibration solves its multiplier on an alpha-scaled
+  scale, preserving interim alpha spending when the planned amount is very small.
 
 # AdaptGMCP 2.4.0 (2026-12-28)
 

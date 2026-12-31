@@ -135,14 +135,32 @@ GetPECERNormalProbability <- function( mCorrelation, vUpper )
   dTolerance <- 1e-5
   dPrevious <- NA_real_
   nConverged <- 0L
+  cMiwaError <- NULL
   if( length( vUpper ) <= 4L )
   {
     for( nSteps in c( 128L, 256L, 512L, 1024L, 2048L, 4096L ) )
     {
-      dProbability <- mvtnorm::pmvnorm(
-        upper = vUpper, corr = mCorrelation,
-        algorithm = mvtnorm::Miwa( steps = nSteps, checkCorr = TRUE, maxval = 1e3 )
+      lMiwaResult <- tryCatch(
+        list(
+          probability = mvtnorm::pmvnorm(
+            upper = vUpper, corr = mCorrelation,
+            algorithm = mvtnorm::Miwa(
+              steps = nSteps, checkCorr = TRUE, maxval = 1e3
+            )
+          ),
+          error = NULL
+        ),
+        error = function( e )
+        {
+          return( list( probability = NULL, error = e ) )
+        }
       )
+      if( !is.null( lMiwaResult$error ) )
+      {
+        cMiwaError <- lMiwaResult$error
+        break
+      }
+      dProbability <- lMiwaResult$probability
       dCurrent <- as.numeric( dProbability )
       if( !is.finite( dCurrent ) || dCurrent < 0 || dCurrent > 1 )
       {
@@ -173,7 +191,14 @@ GetPECERNormalProbability <- function( mCorrelation, vUpper )
       is.null( dError ) ||
       !is.finite( dError ) || dError > dTolerance )
   {
-    stop( "PE normal probability integration did not achieve the required accuracy." )
+    strError <- "PE normal probability integration did not achieve the required accuracy."
+    if( !is.null( cMiwaError ) )
+    {
+      strError <- paste0(
+        strError, " Miwa integration failed: ", conditionMessage( cMiwaError )
+      )
+    }
+    stop( strError )
   }
   return( as.numeric( dProbability ) )
 }
@@ -200,19 +225,33 @@ ExitPECERProbability <- function(
   mCorrelation <- Sigma$SigmaZ[[ iEndpoint ]][ vIndices, vIndices, drop = FALSE ]
   if( !is.null( eProbabilityCache ) )
   {
-    strKey <- paste(
-      as.character( serialize( list( unname( mCorrelation ), unname( vUpper ) ), NULL ) ),
-      collapse = ""
-    )
-    if( exists( strKey, envir = eProbabilityCache, inherits = FALSE ) )
+    # Keep binding names bounded; exact inputs are compared within each bucket.
+    strKey <- paste0( "d", length( vUpper ) )
+    lCacheBucket <- if( exists( strKey, envir = eProbabilityCache, inherits = FALSE ) )
     {
-      return( get( strKey, envir = eProbabilityCache, inherits = FALSE ) )
+      get( strKey, envir = eProbabilityCache, inherits = FALSE )
+    } else
+    {
+      list()
+    }
+    for( lCacheEntry in lCacheBucket )
+    {
+      if( identical( lCacheEntry$correlation, unname( mCorrelation ) ) &&
+          identical( lCacheEntry$upper, unname( vUpper ) ) )
+      {
+        return( lCacheEntry$crossing )
+      }
     }
   }
   dCrossing <- 1 - GetPECERNormalProbability( mCorrelation, vUpper )
   if( !is.null( eProbabilityCache ) )
   {
-    assign( strKey, dCrossing, envir = eProbabilityCache )
+    lCacheBucket[[ length( lCacheBucket ) + 1L ]] <- list(
+      correlation = unname( mCorrelation ),
+      upper = unname( vUpper ),
+      crossing = dCrossing
+    )
+    assign( strKey, lCacheBucket, envir = eProbabilityCache )
   }
   return( dCrossing )
 }
@@ -395,11 +434,22 @@ planBdryCER <- function(nHypothesis, nEps, nLooks, alpha, info_frac,
     searchcJ1 <- function(x) {
       totalbrdycrossingprobstage1(cJ1 = x) - alpha1
     }
+    searchcJ1Normalized <- function(x) {
+      searchcJ1(alpha1 * x) / alpha1
+    }
 
     # An intersection with no effective weight cannot spend alpha or reject.
     cJ1 <- if (bNoWeight || (bIsPE && alpha1 == 0))
     {
       0
+    } else if (bIsPE)
+    {
+      # Extend the upper bracket slightly to absorb tail-probability roundoff.
+      alpha1 * uniroot(
+        f = searchcJ1Normalized,
+        interval = c( 0.999, ( 1 + 1E-6 ) / max( w[ w != 0 ] ) ),
+        tol = if (bFixedSampleAnalysis) 1E-10 else 1E-6
+      )$root
     } else
     {
       uniroot(

@@ -76,6 +76,31 @@ testthat::test_that( "PE fixed and sequential boundaries match independent norma
   }
 } )
 
+testthat::test_that( "PE first-look calibration resolves very small interim spending", {
+  testthat::expect_warning(
+    cState <- SetupAnalysisCER(
+      nArms = 2, nEps = 1, lEpTypes = list( EP1 = "Continuous" ),
+      vFullPopulationSampleSizes = c( 100, 100 ),
+      vSubpopulationSampleSizes = c( 50, 50 ),
+      vWeights = c( 0.05, 0.05 ),
+      vInfoFracts = c( 0.5, 1 ),
+      strTestType = "Non-Parametric",
+      strDesignType = "asUser",
+      vUserAlphaSpending = c( 1e-9, 0.025 )
+    ),
+    "PE CER planning is complete"
+  )
+
+  iJoint <- which(
+    cState$planned_intersection_weights$H1 == 1 &
+      cState$planned_intersection_weights$H2 == 1
+  )
+  vBoundary1 <- cState$plan_boundary$Stage1Bdry[ iJoint, ]
+  dSpent <- sum( vBoundary1 )
+
+  testthat::expect_lt( abs( dSpent / 1e-9 - 1 ), 1e-4 )
+} )
+
 testthat::test_that( "PE endpoint blocks preserve noncontiguous hypothesis indexing", {
   lTypes <- list( EP1 = "Continuous", EP2 = "Binary" )
   dfMap <- GetPECERHypoMap( 3, 2, lTypes )
@@ -115,6 +140,76 @@ testthat::test_that( "PE integration meets the agreed accuracy on an eight-dimen
   # Reference checked independently with high-resolution Miwa and Genz-Bretz.
   testthat::expect_lt( abs( dProbability - 0.9893192 ), 1e-5 )
   testthat::expect_identical( .Random.seed, vSeed )
+} )
+
+testthat::test_that( "PE integration falls back when Miwa rejects a singular block", {
+  mCorrelation <- CalculatePECorrelationMatrix(
+    c( 1, 1e20, 1e20 ), c( 0.5, 5e19, 5e19 ), 1
+  )
+  vUpper <- rep( 2, 4 )
+  testthat::expect_error(
+    mvtnorm::pmvnorm(
+      upper = vUpper, corr = mCorrelation,
+      algorithm = mvtnorm::Miwa( steps = 128, checkCorr = TRUE, maxval = 1e3 )
+    ),
+    "singular"
+  )
+
+  set.seed( 987 )
+  vSeed <- .Random.seed
+  dProbability <- GetPECERNormalProbability( mCorrelation, vUpper )
+
+  testthat::expect_equal( dProbability, 0.9620088, tolerance = 1e-5 )
+  testthat::expect_identical( .Random.seed, vSeed )
+} )
+
+testthat::test_that( "PE probability cache uses bounded buckets and exact inputs", {
+  mCorrelation <- diag( 28 )
+  vUpper <- rep( -Inf, 28 )
+  lSigma <- list( SigmaZ = list( mCorrelation ) )
+  dfHypoMap <- data.frame( Groups = rep( 1, 14 ) )
+  hIDX <- seq_len( 14 )
+  wJ <- rep( 1, 14 )
+  eCache <- new.env( parent = emptyenv() )
+
+  dCrossing <- ExitPECERProbability(
+    hIDX = hIDX, cJ1 = 1, cJ2 = 1, wJ = wJ,
+    Sigma = lSigma, HypoMap = dfHypoMap, eProbabilityCache = eCache
+  )
+  testthat::expect_equal( dCrossing, 1 )
+
+  vCacheKeys <- ls( eCache, all.names = TRUE )
+  testthat::expect_length( vCacheKeys, 1 )
+  testthat::expect_lt( nchar( vCacheKeys, type = "bytes" ), 10000 )
+  strKey <- vCacheKeys[ 1 ]
+  testthat::expect_length( get( strKey, envir = eCache, inherits = FALSE ), 1 )
+
+  lCacheBucket <- list(
+    list(
+      correlation = mCorrelation + diag( 28 ),
+      upper = vUpper,
+      crossing = 0.1
+    ),
+    list(
+      correlation = mCorrelation,
+      upper = rep( 0, 28 ),
+      crossing = 0.2
+    ),
+    list(
+      correlation = mCorrelation,
+      upper = vUpper,
+      crossing = 0.42
+    )
+  )
+  assign( strKey, lCacheBucket, envir = eCache )
+
+  testthat::expect_equal(
+    ExitPECERProbability(
+      hIDX = hIDX, cJ1 = 1, cJ2 = 1, wJ = wJ,
+      Sigma = lSigma, HypoMap = dfHypoMap, eProbabilityCache = eCache
+    ),
+    0.42
+  )
 } )
 
 testthat::test_that( "PE planning preserves parametric and non-parametric local tests", {

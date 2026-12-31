@@ -86,10 +86,12 @@ sequential-design or spending parameter for one look produces a warning.}
 \item{vFullPopulationSampleSizes, vSubpopulationSampleSizes}{Optional planned
 final cumulative sample-size vectors for the full population and nested
 subgroup, respectively. Supply both or neither. Each must contain `nArms`
-finite positive values in control-first arm order; subgroup sizes must be
-strictly smaller than full-population sizes in each arm. The same per-arm
-sample sizes apply across endpoints, and endpoint parameters apply to both
-populations; see [CalculatePECorrelationMatrix()] for model assumptions.
+integer values of at least 4 in control-first arm order. The sum of the
+full-population arm sizes must not exceed 1,000,000, and each subgroup arm
+size must be at least 1 smaller than its corresponding full-population arm.
+The same per-arm sample sizes apply across endpoints, and endpoint
+parameters apply to both populations; see [CalculatePECorrelationMatrix()]
+for model assumptions.
 Planned sample sizes at each look are proportional to `vInfoFracts` and
 are not rounded. Actual look-1 sample sizes are assumed to equal the plan.
 Hypotheses are ordered by population (full first), endpoint, then treatment.}

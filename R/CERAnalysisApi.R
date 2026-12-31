@@ -17,6 +17,35 @@
   return( as.integer( x ) )
 }
 
+# Validate final PE sample sizes against CER planning constraints.
+# Parameters are the full-population and subgroup sample-size vectors.
+# Return invisibly when the final sizes satisfy these constraints.
+.cer_validate_pe_final_sample_sizes <- function(
+    vFullPopulationSampleSizes, vSubpopulationSampleSizes )
+{
+  vSampleSizes <- c( vFullPopulationSampleSizes, vSubpopulationSampleSizes )
+  if( any( vSampleSizes != floor( vSampleSizes ) ) )
+  {
+    stop( "Sample sizes must be integers." )
+  }
+  if( any( vSampleSizes < 4 ) )
+  {
+    stop( "Sample sizes must be >= 4 in every arm." )
+  }
+  if( sum( vFullPopulationSampleSizes ) > 1000000 )
+  {
+    stop( "Total full-population sample size (sum of all arm wise sample sizes) must be <= 1000000." )
+  }
+  if( any( vFullPopulationSampleSizes - vSubpopulationSampleSizes < 1 ) )
+  {
+    stop(
+      "Subpopulation sample sizes must be at least 1 less than full-population ",
+      "sample sizes in every arm."
+    )
+  }
+  return( invisible( TRUE ) )
+}
+
 # Validate the complete set of inputs required to construct a CER design.
 # Parameters are the design dimensions, endpoint inputs, graph inputs, testing
 # settings, information fractions, spending settings, optional PE sample sizes,
@@ -45,10 +74,9 @@
     {
       stop( "PE sample-size vectors must contain nArms values." )
     }
-    if( any( vSubpopulationSampleSizes >= vFullPopulationSampleSizes ) )
-    {
-      stop( "Subgroup sample sizes must be strictly less than full-population sample sizes." )
-    }
+    .cer_validate_pe_final_sample_sizes(
+      vFullPopulationSampleSizes, vSubpopulationSampleSizes
+    )
   }
 
   if( !bIsPE && ( length( SampleSize ) != 1L || !is.numeric( SampleSize ) ||
@@ -571,10 +599,12 @@
 #' @param vFullPopulationSampleSizes,vSubpopulationSampleSizes Optional planned
 #'   final cumulative sample-size vectors for the full population and nested
 #'   subgroup, respectively. Supply both or neither. Each must contain `nArms`
-#'   finite positive values in control-first arm order; subgroup sizes must be
-#'   strictly smaller than full-population sizes in each arm. The same per-arm
-#'   sample sizes apply across endpoints, and endpoint parameters apply to both
-#'   populations; see [CalculatePECorrelationMatrix()] for model assumptions.
+#'   integer values of at least 4 in control-first arm order. The sum of the
+#'   full-population arm sizes must not exceed 1,000,000, and each subgroup arm
+#'   size must be at least 1 smaller than its corresponding full-population arm.
+#'   The same per-arm sample sizes apply across endpoints, and endpoint
+#'   parameters apply to both populations; see [CalculatePECorrelationMatrix()]
+#'   for model assumptions.
 #'   Planned sample sizes at each look are proportional to `vInfoFracts` and
 #'   are not rounded. Actual look-1 sample sizes are assumed to equal the plan.
 #'   Hypotheses are ordered by population (full first), endpoint, then treatment.
