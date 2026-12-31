@@ -113,8 +113,9 @@ lost.
 }
 \details{
 Population-enrichment setup computes planned allocations, Z-statistic
-correlations, and boundaries, but analysis is still under development.
-Setup warns that `AnalyzeLookCER()` supports PE look 1 only.
+correlations, and boundaries. Setup warns that `AnalyzeLookCER()` does not
+yet support PE look-2 adaptations; planned, unadapted look-2 analysis is
+supported.
 Multivariate PE probability integration targets an estimated absolute error
 of at most `1e-5` per probability and errors if its convergence criteria are
 not met. The error estimate is not a mathematical guarantee.

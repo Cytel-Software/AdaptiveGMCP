@@ -25,8 +25,20 @@ accepts look-1 p-values for a PE state and returns closed-testing decisions.
 For a two-look design, `results$stage1$cer_pcer` contains the original planned
 conditional future look-2 crossing probabilities for the remaining
 intersections. As in non-PE CER, these are future-crossing probabilities even
-when a local intersection test has already crossed at look 1. PE look-2
-analysis and adaptations are not yet available; setup warns about this limit.
+when a local intersection test has already crossed at look 1.
+
+At look 2, `AnalyzeLookCER()` supports planned, unadapted PE analysis. Supply
+incremental look-2 p-values for the active hypotheses (or for all hypotheses).
+Each is combined with its look-1 p-value using the planned look-1 information
+fraction $t_1$:
+
+$$p^{c}_i = 1 - \Phi\left(\sqrt{t_1}\,\Phi^{-1}(1-p_{1i}) + \sqrt{1-t_1}\,\Phi^{-1}(1-p_{2i})\right).$$
+
+Closed testing then uses the planned look-2 boundaries of the surviving
+intersections; look-1 rejections are retained. Look-2 selection
+(`vSelectHypo`), sample-size changes (`vNewSampleSizes`), and graph changes
+(`vWeights`, `mGMatrix`) require boundary recalibration, are not yet available
+for PE states, and return an error. Setup warns about this limit.
 
 For PE and non-PE analyses, `current_weights` and `current_G` contain the graph
 for the remaining hypotheses after each supported look. `PlotGraphCER()` uses

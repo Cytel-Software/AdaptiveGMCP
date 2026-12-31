@@ -1,7 +1,8 @@
 # Draft plan: Non-interactive Population-enrichment CER analysis
 
-Status: Stages 1 and 2 are complete. Stage 3 is implemented and verified, and
-awaits review. Review and approve each subsequent stage before implementation.
+Status: Stages 1–3 are complete and approved. Stage 4 (planned, unadapted
+look 2) is implemented and verified, and awaits review. Review and approve
+each subsequent stage before implementation.
 
 Related epic: [#231](https://github.com/Cytel-Software/AdaptiveGMCP/issues/231).
 
@@ -31,7 +32,7 @@ Related epic: [#231](https://github.com/Cytel-Software/AdaptiveGMCP/issues/231).
   final sample sizes multiplied by `vInfoFracts[1]`; retain fractional planned
   sample sizes without rounding. Assume actual look-1 sample sizes during analysis
   match these planned look-1 sample sizes.  
-- At look 2, the PE vectors are optional and describe full-length cumulative
+- At look 2 (Stage 5), the PE vectors are optional and describe full-length cumulative
   sample sizes. If omitted, use the planned final sample sizes. If supplied,
   neither the full-population nor subgroup sample size in an arm may be reduced
   below plan, except for a stopped arm. Subgroup-only recruitment is allowed
@@ -92,31 +93,42 @@ Stage 3 review correction: the look-1 state and plot now use the surviving
 planned intersection's weights and transitions. Regression tests verify
 weight redistribution, removed edges, and an empty graph after all rejections.
 
-## Stage 4: Look-2 sample sizes and adapted information
+## Stage 4: Planned, unadapted look 2
+
+Adapted look-2 analysis moved to Stage 5 because sample-size changes,
+selection and graph changes all require boundary recalibration. Stage 4 adds
+no PE sample-size arguments.
+
+| File / function | Change and reason |
+|---|---|
+| [`AnalyzeLookCER()`](../R/CERAnalysisApi.R), look-2 path | Enable PE look 2 for the planned design. Use the planned final sample sizes and the planned look-1 information fraction $t_1$ for every hypothesis, combine look-1 and incremental look-2 p-values with the inverse-normal method, and perform closed testing with the planned look-2 boundaries of the surviving intersections. Retain look-1 rejections and update the current graph. Keep the non-PE path unchanged. |
+| [`AnalyzeLookCER()`](../R/CERAnalysisApi.R), PE adaptation guard | Return an informative error when `vSelectHypo`, `vNewSampleSizes`, `vWeights` or `mGMatrix` is supplied for PE look 2, rather than silently ignoring it. |
+| `.cer_validate_state_compatibility()` in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Accept the PE population-specific planned allocation list. |
+| [`SetupAnalysisCER()`](../R/CERAnalysisApi.R) | Narrow the setup warning to unavailable look-2 adaptations. |
+
+**Review gate:** PE look-2 decisions against an independent closed-testing
+calculation with $t_1 \ne 0.5$, retained look-1 rejections and graph updates,
+errors for each adaptation argument, and unchanged non-PE regressions.
+
+## Stage 5: Adapted look 2 — sample sizes, recalibration, selection and graph changes
 
 | File / function | Planned change and reason |
 |---|---|
 | [`AnalyzeLookCER()`](../R/CERAnalysisApi.R), look-2 path | Add optional full-length PE cumulative sample-size vectors. If omitted, use planned final sample sizes; if supplied, validate them together. Continue using `vNewSampleSizes` only for non-PE. |
-| Internal validation in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Check the no-reduction rule, stopped-arm exception, nesting in cumulative sample sizes and increments, and positive incremental information for continuing hypotheses. Do not infer selection from sample sizes. |
-| [`getStage2Sigma()`](../R/cerVarianceParametricTests.R) or a PE-specific counterpart | Derive incremental sample sizes, stage-2 correlations and per-hypothesis information from the adapted design. |
+| Internal validation in [`CERAnalysisApi.R`](../R/CERAnalysisApi.R) | Require every arm's total to be at least its planned look-1 sample size and each arm's subgroup increment not to exceed its full-population increment. Allow stopped arms below plan, including a zero increment, and require positive incremental information for continuing hypotheses. Do not infer selection from sample sizes. |
+| [`getStage2Sigma()`](../R/cerVarianceParametricTests.R) or a PE-specific counterpart | Derive incremental sample sizes, stage-2 correlations and per-hypothesis information from the adapted design, distinguishing independent stage-wise increments from pooled cumulative information. |
 | [`CalculatePECorrelationMatrix.R`](../R/CalculatePECorrelationMatrix.R) | Handle the public calculator's requirement for positive sample sizes when inactive populations or arms have zero increments. Prefer sharing its existing calculation logic rather than duplicating formulas; keep its public behavior and PEPC use unchanged. |
-
-**Review gate:** Explicit examples for unchanged sample sizes, increases, stopped
-arms, subgroup-only recruitment and invalid nesting. Decide the precise
-internal zero-increment handling before implementing it.
-
-## Stage 5: Recalibration, selection and graph changes
-
-| File / function | Planned change and reason |
-|---|---|
 | [`adaptBdryCER()` and `getAdaptBdry2()`](../R/cerAdaptBoundary.R) | Preserve each original intersection's planned conditional-error allowance, then recalibrate its restricted continuing test using adapted PE information, correlations and graph weights. |
 | [`exitProbStage2Cond()`](../R/cerBoundaryParametric.R) | Verify and, where needed, support hypothesis-specific information fractions and singular stage-2 covariance. |
 | [`applySelection()` and `applyStrategyUpdate()`](../R/PcAnalysisHelpers.R) | Reuse existing selection and strategy mechanisms where they work with the PE map. Preserve intersections containing continuing hypotheses and do not infer selection from recruitment. |
-| [`AnalyzeLookCER()`](../R/CERAnalysisApi.R) | Combine look-1 and incremental look-2 p-values using the same per-hypothesis information fractions used in recalibration. |
+| [`AnalyzeLookCER()`](../R/CERAnalysisApi.R) | Combine look-1 and incremental look-2 p-values using the same per-hypothesis information fractions used in recalibration. Remove the Stage 4 PE adaptation guard. |
 
-**Review gate:** Verify selection, sample-size changes and graph changes
-separately, then in combination. In particular, verify that
-$H_1 \cap H_2$ remains relevant when $H_1$ is dropped and $H_2$ continues.
+**Review gate:** Explicit examples for unchanged sample sizes, increases,
+stopped arms, subgroup-only recruitment and invalid nesting. Decide the precise
+internal zero-increment handling before implementing it. Verify selection,
+sample-size changes and graph changes separately, then in combination. In
+particular, verify that $H_1 \cap H_2$ remains relevant when $H_1$ is dropped
+and $H_2$ continues.
 
 ## Stage 6: Tests and compatibility
 
